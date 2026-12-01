@@ -1,4 +1,8 @@
-import { Canvas, useFrame, useThree } from '@react-three/fiber';
+import { useFrame, useThree } from '@react-three/fiber';
+import { BimViewport, CatalogInspector } from './scene';
+import { HudLayout } from './ui';
+import { useSession } from './store/useSession';
+import type { SceneId } from './types';
 
 declare global {
   interface Window {
@@ -13,8 +17,8 @@ declare global {
   }
 }
 
-/** 每幀將 renderer.info 暴露給 E2E 測試 */
-function RendererInfoProbe() {
+/** 每幀將 renderer.info 暴露給 E2E 測試；BimViewport／CatalogInspector 的 Canvas 內也要掛載 */
+export function RendererInfoProbe() {
   const gl = useThree((s) => s.gl);
   useFrame(() => {
     const { memory, render } = gl.info;
@@ -29,20 +33,33 @@ function RendererInfoProbe() {
   return null;
 }
 
+const params = new URLSearchParams(window.location.search);
+const VIEW = params.get('view'); // 'inspector' → Catalog Inspector（Gate 2）
+const SCENE_PARAM = params.get('scene') as SceneId | null;
+
 /**
- * Wave 1 骨架：只啟動 WebGL 畫布。BIM 場景（T2-1）與 HUD（T4-1）於 Wave 2 接入。
+ * Orchestrator 整合點：視口＋懸浮 HUD。
+ * `?view=inspector` 開 Catalog Inspector；`?scene=NX-4200` 指定場景（預設 NX-4200）。
  */
 export default function App() {
+  const sceneId = useSession((s) => s.sceneId) ?? SCENE_PARAM ?? 'NX-4200';
+
+  if (VIEW === 'inspector') {
+    return (
+      <div className="h-full w-full" data-testid="app-root">
+        <CatalogInspector>
+          <RendererInfoProbe />
+        </CatalogInspector>
+      </div>
+    );
+  }
+
   return (
-    <div className="h-full w-full" data-testid="app-root">
-      <Canvas
-        data-testid="viewport"
-        camera={{ position: [8, 6, 8], fov: 45, near: 0.01, far: 200 }}
-        gl={{ antialias: true }}
-      >
-        <color attach="background" args={['#F4F6F8']} />
+    <div className="relative h-full w-full" data-testid="app-root">
+      <BimViewport sceneId={sceneId}>
         <RendererInfoProbe />
-      </Canvas>
+      </BimViewport>
+      <HudLayout />
     </div>
   );
 }
