@@ -1,0 +1,48 @@
+/**
+ * UI Design Tokens（implementation_plan.md §5.2）— Light BIM。
+ * 紅線：零漸層、零發光、1px 邊線、陰影上限 shadow-sm；所有工程數值 tabular-nums。
+ */
+:root {
+  /* 畫布與面板 */
+  --canvas-bg: #f4f6f8;
+  --hud-surface: rgba(255, 255, 255, 0.94);
+  --hud-subtle: #f8fafc;
+  --hud-border: #e2e8f0;
+
+  /* 文字（主字 ≥ 7:1、次字 ≥ 4.5:1） */
+  --text-primary: #0f172a;
+  --text-muted: #64748b;
+
+  /* 強調主色（深青綠；避開法規管色橘／紫／黃／紅） */
+  --accent-primary: #0f766e;
+  --accent-primary-fg: #ffffff;
+  --accent-primary-soft: #ccfbf1;
+
+  /* 狀態語意色 */
+  --state-pass: #10b981;
+  --state-warn: #f59e0b;
+  --state-fail: #dc2626;
+  /* 語意色在白底上的可讀文字版（平塗、非漸層） */
+  --state-pass-text: #047857;
+  --state-warn-text: #b45309;
+  --state-fail-text: #b91c1c;
+
+  /* 圓角與間距 */
+  --radius-panel: 12px;
+  --radius-card: 8px;
+  --radius-pill: 9999px;
+  --hud-gap: 12px;
+
+  /* 陰影上限：shadow-sm */
+  --shadow-sm: 0 1px 2px 0 rgba(15, 23, 42, 0.06);
+
+  /* 尺寸（§5.3） */
+  --topbar-h: 48px;
+  --dock-w: 224px;
+  --inspector-w: 256px;
+  --drawer-w: 320px;
+
+  /* 字體 */
+  --font-ui: Inter, "Noto Sans TC", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}

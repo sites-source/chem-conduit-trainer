@@ -6,7 +6,7 @@
 ## 0. 目前階段狀態（Orchestrator 維護）
 - Wave 0：✅ Gate 1 已由人類核准（2026-12-01）。
 - Wave 1（T1-1／T1-2／T1-3）：✅ 完成（tsc 0 錯、unit 362 綠、E2E 00-boot 綠、build:single 可產出）。
-- Wave 2（2A 3D／2B Core／2C UI 三線平行）：待人類指示開始。
+- Wave 2（2A 3D／2B Core／2C UI）：✅ 開發完成（tsc 0 錯、665 測試綠、Core 覆蓋率 99.9/97.5、效能 ≤22 calls）→ **停在 Gate 2 等待人類核准**（審核單 `docs/GATE2_REVIEW.md`）。
 - Gate 2（Catalog Inspector 人類目視核對）未核准前，3D 幾何不得進入關卡整合（T5-1）。
 
 ### Gate 1 人類決議摘要（細節見 `docs/REAL_ASSET_SPECS.md` §7A、§10、§11）
