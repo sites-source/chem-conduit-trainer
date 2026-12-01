@@ -1,0 +1,14 @@
+@import "tailwindcss";
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: #f4f6f8;
+  color: #0f172a;
+  font-family: Inter, "Noto Sans TC", system-ui, sans-serif;
+}

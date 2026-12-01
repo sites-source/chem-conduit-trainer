@@ -1,0 +1,820 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>半導體化學室多機台 × 多層管架 3D 實務佈管參考原型（V3）</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+    .kbd-chip {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 11px;
+      padding: 1px 5px;
+      border-radius: 4px;
+      border: 1px solid var(--border);
+      background: var(--background);
+    }
+    canvas { touch-action: none; }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-4">
+  <div class="max-w-7xl mx-auto space-y-3">
+    <!-- Header -->
+    <div class="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-[var(--border)]">
+      <div>
+        <div class="flex items-center gap-2">
+          <span class="px-2 py-0.5 text-xs font-semibold rounded bg-[var(--primary)] text-[var(--primary-foreground)]">實務 Sub-fab 場景原型 V3</span>
+          <h1 class="text-base font-semibold tracking-tight">多機台化學室（6600×4200×3400 mm）× 三層公用管架實務佈管</h1>
+        </div>
+        <p class="text-xs text-[var(--muted-foreground)] mt-1">
+          左鍵拖曳旋轉 · <span class="kbd-chip">Shift</span>+拖曳或右鍵平移 · 滾輪縮放 · <span class="kbd-chip">1</span>前 <span class="kbd-chip">2</span>右 <span class="kbd-chip">3</span>上 <span class="kbd-chip">4</span>等角 · 實機邏輯：<b>電上化下（線槽 Y=2950 ＞ UPW/N2 Y=2550 ＞ 酸鹼管 Y=2200）</b>
+        </p>
+      </div>
+      <div class="flex items-center gap-1.5 text-[11px] flex-wrap">
+        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--card)]"><span class="w-2.5 h-2.5 rounded-sm" style="background:#E88D4F"></span>電力線槽/電管</span>
+        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--card)]"><span class="w-2.5 h-2.5 rounded-sm" style="background:#4A89C7"></span>UPW純水</span>
+        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--card)]"><span class="w-2.5 h-2.5 rounded-sm" style="background:#E6CF6A"></span>N2氣體</span>
+        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--card)]"><span class="w-2.5 h-2.5 rounded-sm" style="background:#8C7AA9"></span>酸鹼雙層管</span>
+        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--card)]"><span class="w-2.5 h-2.5 rounded-sm" style="background:#94A3B8"></span>排氣風管Ø250</span>
+      </div>
+    </div>
+
+    <!-- Main 3D Viewport Container -->
+    <div class="relative rounded-xl border border-[var(--border)] bg-[var(--card)] overflow-hidden" style="height: 660px;">
+      <canvas id="bim-canvas" class="w-full h-full block cursor-grab active:cursor-grabbing"></canvas>
+
+      <!-- TOP SLIM MISSION BAR -->
+      <div class="absolute top-3 left-3 right-3 flex items-center justify-between gap-2 pointer-events-none">
+        <div class="pointer-events-auto flex items-center gap-3 px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)]/95 shadow-sm">
+          <span class="px-1.5 py-0.5 rounded text-[11px] font-mono font-bold bg-[var(--primary)] text-[var(--primary-foreground)]">LV.03</span>
+          <div class="leading-tight">
+            <div class="text-xs font-semibold">主線槽下管 → 跨三層管架與排氣風管 → 進 VMB-02 防爆箱</div>
+            <div class="text-[11px] text-[var(--muted-foreground)] font-mono mt-0.5">場域 6.6m × 4.2m × 3.4m · LCP + CDS + VMB×2 + 緩衝槽</div>
+          </div>
+        </div>
+
+        <div class="pointer-events-auto hidden md:flex items-center gap-1.5 p-1 rounded-lg border border-[var(--border)] bg-[var(--card)]/95 shadow-sm text-xs">
+          <button id="btn-guided" onclick="setMode('guided')" class="px-2.5 py-1 rounded font-medium bg-[var(--primary)] text-[var(--primary-foreground)]">教學引導</button>
+          <button id="btn-exam" onclick="setMode('exam')" class="px-2.5 py-1 rounded font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)]">自由實戰</button>
+          <div class="w-px h-4 bg-[var(--border)] mx-1"></div>
+          <button onclick="toggleRule()" class="px-2 py-1 rounded font-mono text-[11px] border border-[var(--border)] bg-[var(--background)]">規程: <span id="rule-label" class="font-bold">TW_CNS</span></button>
+          <button onclick="toggleColorMode()" class="px-2 py-1 rounded text-[11px] border border-[var(--border)] bg-[var(--background)]">配色: <span id="color-label" class="font-bold">實物+色帶</span></button>
+        </div>
+
+        <div class="pointer-events-auto">
+          <button onclick="openReport()" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] shadow-sm hover:opacity-90 flex items-center gap-1.5">
+            <span>提交驗收</span><span class="font-mono opacity-80">Enter</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- LEFT EQUIPMENT & PIPE RACK LEGEND / CATALOG -->
+      <div class="absolute top-16 left-3 bottom-16 w-56 rounded-xl border border-[var(--border)] bg-[var(--card)]/95 shadow-sm flex flex-col overflow-hidden">
+        <div class="px-3 py-2 border-b border-[var(--border)] flex items-center justify-between">
+          <span class="text-xs font-semibold">管材與現場設備清單</span>
+          <span class="text-[11px] font-mono text-[var(--muted-foreground)]">1:1 mm</span>
+        </div>
+        <div class="flex-1 overflow-y-auto p-2 space-y-1.5 text-xs">
+          <div class="text-[10px] font-semibold uppercase tracking-wider text-[var(--muted-foreground)] px-1">選用管材（EMT / RSG）</div>
+          <button onclick="selectPart(this, 'RSG G22', 26.5, 2.3, 120, 'RSG')" class="part-card w-full text-left p-2 rounded-lg border-2 border-[var(--primary)] bg-[var(--background)] transition">
+            <div class="flex items-center justify-between">
+              <span class="font-semibold">RSG G22 厚鋼管 (防爆)</span>
+              <span class="w-2.5 h-2.5 rounded-sm" style="background:#D96B27"></span>
+            </div>
+            <div class="text-[11px] font-mono tabular-nums text-[var(--muted-foreground)] mt-0.5">OD 26.5 · CACTUS R120</div>
+          </button>
+          <button onclick="selectPart(this, 'RSG G36', 41.9, 2.5, 180, 'RSG')" class="part-card w-full text-left p-2 rounded-lg border border-[var(--border)] hover:border-[var(--primary)] transition">
+            <div class="flex items-center justify-between">
+              <span class="font-semibold">RSG G36 厚鋼管 (1-1/4")</span>
+              <span class="w-2.5 h-2.5 rounded-sm" style="background:#5E6770"></span>
+            </div>
+            <div class="text-[11px] font-mono tabular-nums text-[var(--muted-foreground)] mt-0.5">OD 41.9 · CACTUS R180</div>
+          </button>
+          <button onclick="selectPart(this, 'EMT E25', 25.4, 1.2, 150, 'EMT')" class="part-card w-full text-left p-2 rounded-lg border border-[var(--border)] hover:border-[var(--primary)] transition">
+            <div class="flex items-center justify-between">
+              <span class="font-semibold">EMT E25 薄鋼管 (非防爆)</span>
+              <span class="w-2.5 h-2.5 rounded-sm" style="background:#E88D4F"></span>
+            </div>
+            <div class="text-[11px] font-mono tabular-nums text-[var(--muted-foreground)] mt-0.5">OD 25.4 · 防爆區禁用測試</div>
+          </button>
+
+          <div class="pt-2 mt-1 border-t border-[var(--border)] space-y-1 text-[11px] text-[var(--muted-foreground)] px-1">
+            <div class="font-semibold text-[var(--foreground)]">現場同場機台（實寸）</div>
+            <div class="font-mono tabular-nums">1. LCP-01 配電盤 800×350×1600</div>
+            <div class="font-mono tabular-nums">2. CDS-01 雙桶櫃 1500×900×2000</div>
+            <div class="font-mono tabular-nums">3. VMB-01/02 各 650×420×1100<br><span class="text-[10px]">　(附 750mm 落地架，視窗離地 1.4m)</span></div>
+            <div class="font-mono tabular-nums">4. TANK-01 緩衝槽＋防溢堤</div>
+          </div>
+
+          <div class="pt-2 mt-1 border-t border-[var(--border)] space-y-1 text-[11px] text-[var(--muted-foreground)] px-1">
+            <div class="font-semibold text-[var(--foreground)]">上方三層公用管架高程</div>
+            <div class="font-mono tabular-nums" style="color:#E88D4F">▲ 上層 Y=2950 電氣線槽</div>
+            <div class="font-mono tabular-nums" style="color:#4A89C7">■ 中層 Y=2550 UPW / N2</div>
+            <div class="font-mono tabular-nums" style="color:#8C7AA9">▼ 下層 Y=2200 酸鹼雙層管</div>
+            <div class="font-mono tabular-nums">● 排氣總管 Y=2400 / Z=720</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- RIGHT CONTEXTUAL REAL-WORLD ROUTING & BENDING PANEL -->
+      <div class="absolute top-16 right-3 w-64 rounded-xl border border-[var(--border)] bg-[var(--card)]/95 shadow-sm overflow-hidden">
+        <div class="px-3 py-2 border-b border-[var(--border)] flex items-center justify-between">
+          <span class="text-xs font-semibold">實務管架佈管參數</span>
+          <span class="kbd-chip">B</span>
+        </div>
+        <div class="p-3 space-y-2.5 text-xs">
+          <!-- Elevation Control (Tests Dry-above-Wet Rule!) -->
+          <div>
+            <div class="flex justify-between mb-1">
+              <span class="text-[var(--muted-foreground)]">水平支管高程 Y（電上化下）</span>
+              <span id="elev-readout" class="font-mono font-bold tabular-nums">2880 mm</span>
+            </div>
+            <input id="elev-slider" type="range" min="1950" max="3050" step="50" value="2880" oninput="updateAndDraw()" class="w-full accent-[var(--primary)]" />
+            <div class="flex justify-between text-[10px] font-mono text-[var(--muted-foreground)] mt-0.5">
+              <span>1950(化管下!)</span>
+              <span>2200 酸鹼層</span>
+              <span>2950 電氣層</span>
+            </div>
+          </div>
+
+          <!-- Depth Z Control (Tests Exhaust Duct Collision!) -->
+          <div>
+            <div class="flex justify-between mb-1">
+              <span class="text-[var(--muted-foreground)]">水平通道深度 Z（閃排氣管）</span>
+              <span id="depth-readout" class="font-mono font-bold tabular-nums">240 mm</span>
+            </div>
+            <input id="depth-slider" type="range" min="150" max="900" step="30" value="240" oninput="updateAndDraw()" class="w-full accent-[var(--primary)]" />
+            <div class="flex justify-between text-[10px] font-mono text-[var(--muted-foreground)] mt-0.5">
+              <span>150 靠背牆</span>
+              <span>720 排氣管!</span>
+              <span>900 走道側</span>
+            </div>
+          </div>
+
+          <!-- Vertical Drop Column X (Tests Front Door Clearance vs Utility Gap!) -->
+          <div>
+            <div class="flex justify-between mb-1">
+              <span class="text-[var(--muted-foreground)]">垂直下管柱位 X</span>
+              <span id="dropx-readout" class="font-mono font-bold tabular-nums">4250 mm</span>
+            </div>
+            <input id="dropx-slider" type="range" min="3600" max="4950" step="50" value="4250" oninput="updateAndDraw()" class="w-full accent-[var(--primary)]" />
+            <div class="flex justify-between text-[10px] font-mono text-[var(--muted-foreground)] mt-0.5">
+              <span>VMB-01正面</span>
+              <span>4250 機台間隙</span>
+              <span>VMB-02本體</span>
+            </div>
+          </div>
+
+          <!-- QR Rack Butterfly Clamp Position (Non-Hazardous Zone EMT -> QR30) -->
+          <div class="pt-1 border-t border-[var(--border)]">
+            <div class="flex justify-between items-center mb-1">
+              <span class="text-[var(--muted-foreground)]">非防爆 QR30 自動蝴蝶夾</span>
+              <span id="clamp-badge" class="font-mono text-[10px] font-bold" style="color:#10B981">QRPS1 已扣固 ✓</span>
+            </div>
+            <div class="grid grid-cols-2 gap-1">
+              <button id="clamp-top" onclick="setClampPos('top')" class="py-1 rounded border-2 border-[var(--primary)] bg-[var(--background)] font-medium text-[11px]">夾於線槽上方</button>
+              <button id="clamp-bot" onclick="setClampPos('bottom')" class="py-1 rounded border border-[var(--border)] text-[var(--muted-foreground)] text-[11px]">夾於線槽下方</button>
+            </div>
+          </div>
+
+          <!-- Live Rule Status Cards -->
+          <div class="grid grid-cols-2 gap-1.5 pt-1 border-t border-[var(--border)]">
+            <div class="p-2 rounded bg-[var(--background)] border border-[var(--border)]">
+              <div class="text-[10px] text-[var(--muted-foreground)]">電上化下原則</div>
+              <div id="stat-drywet" class="font-mono font-bold text-xs mt-0.5">合規 ✓</div>
+            </div>
+            <div class="p-2 rounded bg-[var(--background)] border border-[var(--border)]">
+              <div class="text-[10px] text-[var(--muted-foreground)]">管架／風管干涉</div>
+              <div id="stat-clash" class="font-mono font-bold text-xs mt-0.5">無碰撞 ✓</div>
+            </div>
+            <div class="p-2 rounded bg-[var(--background)] border border-[var(--border)]">
+              <div class="text-[10px] text-[var(--muted-foreground)]">防爆區選材</div>
+              <div id="stat-ex" class="font-mono font-bold text-xs mt-0.5">RSG+EYS ✓</div>
+            </div>
+            <div class="p-2 rounded bg-[var(--background)] border border-[var(--border)]">
+              <div class="text-[10px] text-[var(--muted-foreground)]">累計彎角</div>
+              <div id="stat-angle" class="font-mono font-bold text-xs tabular-nums mt-0.5">270° / 360°</div>
+            </div>
+          </div>
+
+          <div id="coaching-tip" class="p-2 rounded-lg border border-[var(--border)] bg-[var(--background)] text-[11px] leading-relaxed">
+            <span class="font-semibold text-[var(--primary)]">🏭 實務佈管邏輯：</span>
+            由 <span class="font-mono">Y=2950</span> 線槽出線，保持在高層電氣通道走線，至 VMB-01/02 間隙柱位（<span class="font-mono">X=4250</span>）垂直下管，經 EYS 側面入盒。
+          </div>
+        </div>
+      </div>
+
+      <!-- BOTTOM FLOATING VIEW & SHORTCUT CAPSULE -->
+      <div class="absolute bottom-3 left-1/2 -translate-x-1/2 flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-[var(--border)] bg-[var(--card)]/95 shadow-sm text-xs whitespace-nowrap">
+        <button onclick="setView('front')" class="px-2 py-0.5 rounded hover:bg-[var(--background)]"><span class="kbd-chip mr-1">1</span>正視(XY)</button>
+        <button onclick="setView('right')" class="px-2 py-0.5 rounded hover:bg-[var(--background)]"><span class="kbd-chip mr-1">2</span>側視(ZY)</button>
+        <button onclick="setView('top')" class="px-2 py-0.5 rounded hover:bg-[var(--background)]"><span class="kbd-chip mr-1">3</span>俯視(XZ)</button>
+        <button onclick="setView('iso')" class="px-2 py-0.5 rounded bg-[var(--primary)] text-[var(--primary-foreground)] font-medium"><span class="font-mono text-[10px] mr-1 opacity-80">4</span>全場 3D</button>
+        <div class="w-px h-4 bg-[var(--border)]"></div>
+        <button onclick="toggleHelpers()" class="px-2 py-0.5 rounded hover:bg-[var(--background)]">淨空/鬼影 <span class="kbd-chip">H</span></button>
+        <button onclick="toggleHuman()" class="px-2 py-0.5 rounded hover:bg-[var(--background)]">1700mm人模 <span class="kbd-chip">P</span></button>
+        <button onclick="resetCamera()" class="px-2 py-0.5 rounded hover:bg-[var(--background)]">重置 <span class="kbd-chip">F</span></button>
+      </div>
+
+      <!-- EXAM REPORT DRAWER -->
+      <div id="report-drawer" class="hidden absolute inset-0 bg-black/30 flex justify-end z-20">
+        <div class="w-80 h-full bg-[var(--card)] border-l border-[var(--border)] p-4 flex flex-col justify-between shadow-xl">
+          <div class="space-y-3 overflow-y-auto">
+            <div class="flex items-center justify-between pb-2 border-b border-[var(--border)]">
+              <span class="text-sm font-semibold">全場管架施工驗收報告</span>
+              <button onclick="closeReport()" class="text-xs px-2 py-1 rounded border border-[var(--border)]">關閉 Esc</button>
+            </div>
+            <div class="flex items-center gap-4 p-3 rounded-xl bg-[var(--background)] border border-[var(--border)]">
+              <div id="score-badge" class="w-14 h-14 rounded-full border-4 border-[#10B981] flex items-center justify-center font-mono font-bold text-lg tabular-nums">100</div>
+              <div>
+                <div id="score-title" class="text-sm font-bold">優良施工 · 符合實務規範</div>
+                <div class="text-[11px] text-[var(--muted-foreground)] mt-0.5">規則：<span id="report-rule">TW_CNS</span> · CACTUS SB</div>
+              </div>
+            </div>
+            <div id="report-items" class="space-y-2 text-xs"></div>
+          </div>
+          <button onclick="closeReport()" class="w-full py-2 rounded-lg text-xs font-semibold bg-[var(--primary)] text-[var(--primary-foreground)]">返回 3D 場景調整</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById('bim-canvas');
+    const ctx = canvas.getContext('2d');
+
+    // True 1:1 Millimeter Sub-Fab Chemical Room (6600W x 3400H x 4200D mm)
+    const state = {
+      mode: 'guided',
+      rule: 'TW_CNS',
+      colorMode: 'band',
+      showHelpers: true,
+      showHuman: true,
+      pipeCode: 'RSG G22',
+      pipeType: 'RSG',
+      od: 26.5,
+      thickness: 2.3,
+      bendRadius: 120,
+      // User-controlled real-world routing parameters (mm)
+      clampPos: 'top', // 'top' or 'bottom' of Negurosu QR30 side rail
+      routeY: 2880,   // Horizontal branch elevation (Y=2950 electrical tray, Y=2200 acid pipes)
+      routeZ: 240,    // Horizontal branch depth (Z=0 back wall, Z=720 main exhaust duct)
+      dropX: 4250,    // Vertical drop X column (gap between VMB-01 [3400..4050] & VMB-02 [4450..5100])
+      // Camera (Orthographic BIM projection)
+      yaw: -0.52,
+      pitch: 0.36,
+      zoom: 0.145,
+      target: { x: 3300, y: 1550, z: 650 }
+    };
+
+    const ROOM = { W: 6600, H: 3400, D: 3600 };
+
+    // Real-World Multi-Equipment Coordinates (mm)
+    const EQ = {
+      lcp:   { x0: 200,  x1: 1000, y0: 0,   y1: 1600, z0: 40,  z1: 390 },  // 800x350x1600 Local Control Panel
+      cds:   { x0: 1400, x1: 2900, y0: 0,   y1: 2000, z0: 40,  z1: 940 },  // 1500x900x2000 Dual-Drum CDS
+      vmb1Stand: { x0: 3400, x1: 4050, y0: 0,   y1: 750,  z0: 40,  z1: 460 },
+      vmb1:      { x0: 3400, x1: 4050, y0: 750, y1: 1850, z0: 40,  z1: 460 }, // 650x420x1100 on 750mm stand
+      vmb2Stand: { x0: 4450, x1: 5100, y0: 0,   y1: 750,  z0: 40,  z1: 460 },
+      vmb2:      { x0: 4450, x1: 5100, y0: 750, y1: 1850, z0: 40,  z1: 460 }, // 650x420x1100 on 750mm stand
+      bund:      { x0: 5450, x1: 6350, y0: 0,   y1: 300,  z0: 60,  z1: 860 }, // Chemical Spill Bund
+      tank:      { x0: 5580, x1: 6220, y0: 300, y1: 1700, z0: 160, z1: 760 }  // Day Buffer Tank
+    };
+
+    // Real Multi-Tier Overhead Utility Pipe Rack (mm)
+    const RACK = {
+      trayY: 2950, trayZ0: 140, trayZ1: 440,        // Top Tier: Electrical Cable Tray (300mm wide)
+      upwY: 2550,  upwZ: 340,  upwOd: 60,           // Mid Tier: UPW Blue
+      n2Y:  2550,  n2Z:  480,  n2Od:  48,           // Mid Tier: N2 Yellow
+      acid1Y: 2200, acid1Z: 300, acidOd: 90,        // Lower Tier: Acid/Base Double Containment #1
+      acid2Y: 2200, acid2Z: 450,                    // Lower Tier: Acid/Base Double Containment #2
+      exDuctY: 2400, exDuctZ: 740, exDuctOd: 250,   // Main Overhead Exhaust Header Ø250
+      trapezeX: [600, 1950, 3200, 4250, 5300, 6200] // Multi-tier C-channel trapeze frames every ~1.2m
+    };
+
+    function resizeCanvas() {
+      const dpr = window.devicePixelRatio || 1;
+      const rect = canvas.getBoundingClientRect();
+      canvas.width = Math.round(rect.width * dpr);
+      canvas.height = Math.round(rect.height * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      draw();
+    }
+
+    function project(p) {
+      const rect = canvas.getBoundingClientRect();
+      const cx = rect.width / 2;
+      const cy = rect.height / 2 + 24;
+      const dx = p.x - state.target.x;
+      const dy = p.y - state.target.y;
+      const dz = p.z - state.target.z;
+      const cyaw = Math.cos(state.yaw), syaw = Math.sin(state.yaw);
+      const cp = Math.cos(state.pitch), sp = Math.sin(state.pitch);
+      const rx = dx * cyaw - dz * syaw;
+      const rz1 = dx * syaw + dz * cyaw;
+      const ry = dy * cp - rz1 * sp;
+      const rz = dy * sp + rz1 * cp;
+      return { x: cx + rx * state.zoom, y: cy - ry * state.zoom, depth: rz };
+    }
+
+    // Real-World Conduit Path: Cable Tray (X=1600, Y=2950, Z=290) -> Branch -> Drop Column -> EYS -> VMB-02 Side Box (X=4450, Y=1450, Z=250)
+    function computeUserRoute() {
+      const startX = 1200; // From LCP / Main Tray Tap
+      const targetBoxX = 4450;
+      const targetBoxY = 1450;
+      const targetBoxZ = 250;
+      return [
+        { x: startX, y: RACK.trayY, z: 290 },
+        { x: startX, y: state.routeY, z: 290 },
+        { x: startX + 250, y: state.routeY, z: state.routeZ },
+        { x: state.dropX, y: state.routeY, z: state.routeZ },
+        { x: state.dropX, y: targetBoxY, z: state.routeZ },
+        { x: state.dropX, y: targetBoxY, z: targetBoxZ },
+        { x: targetBoxX - 80, y: targetBoxY, z: targetBoxZ } // Ends at EYS inlet (80mm before VMB-02 side wall)
+      ];
+    }
+
+    function evaluateRules() {
+      const issues = [];
+      // 1. Dry-above-Wet rule: Electrical horizontal branch must NOT run below Acid/Base tier (Y <= 2350) over chemical zone
+      const dryWetFail = state.routeY <= RACK.acid1Y + 120 && Math.abs(state.routeZ - 375) < 260;
+      if (dryWetFail) {
+        issues.push({
+          key: 'drywet',
+          title: '違反「電上化下」原則',
+          msg: `電線管高程 Y=${state.routeY}mm 位於酸鹼雙層管（Y=2200mm）正下方或過近，藥液滲漏將滴落電管造成腐蝕短路！請拉高至 Y ≥ 2700mm。`
+        });
+      }
+
+      // 2. Collision with Main Overhead Exhaust Duct (Ø250 at Y=2400, Z=740)
+      const distToEx = Math.hypot(state.routeY - RACK.exDuctY, state.routeZ - RACK.exDuctZ) - (RACK.exDuctOd / 2 + state.od / 2);
+      const hitExhaust = distToEx < 50;
+      if (hitExhaust) {
+        issues.push({
+          key: 'exhaust',
+          title: '干涉主排氣總風管（Ø250）',
+          msg: `水平支管（Y=${state.routeY}, Z=${state.routeZ}）與主排氣風管（Y=2400, Z=740）距離僅 ${Math.round(distToEx)}mm，發生碰撞干涉！`
+        });
+      }
+
+      // 3. Drop Column X colliding with VMB-01 (3400..4050) or VMB-02 (4450..5100) body / front door swing
+      const dropInVmb1 = state.dropX >= 3380 && state.dropX <= 4090;
+      const dropInVmb2 = state.dropX >= 4420;
+      const dropInFrontDoor = state.routeZ > 460 && (dropInVmb1 || dropInVmb2);
+      if (dropInVmb1 || dropInVmb2) {
+        issues.push({
+          key: 'drop',
+          title: dropInFrontDoor ? '垂直下管侵入 VMB 維修門淨空' : '垂直下管撞擊 VMB 機櫃本體',
+          msg: `下管柱位 X=${state.dropX}mm 切入 VMB 機台／正面維修區！實務應沿 VMB-01 與 VMB-02 之間的共用管架空隙（X=4120～4380mm）垂直下管。`
+        });
+      }
+
+      // 4. Explosion-proof zone material rule (VMB-02 chemical cabinet requires RSG + EYS)
+      const exFail = state.pipeType === 'EMT';
+      if (exFail) {
+        issues.push({
+          key: 'ex',
+          title: '防爆區禁止使用無牙 EMT 薄鋼管',
+          msg: 'LV.03 化學供應防爆區嚴禁配設無牙 EMT 管，請改選 RSG 厚鋼管（如 G22/G36）搭配島田 EYS 防爆密封接頭。'
+        });
+      }
+
+      return {
+        issues,
+        dryWetOk: !dryWetFail,
+        clashOk: !hitExhaust && !dropInVmb1 && !dropInVmb2,
+        exOk: !exFail,
+        score: Math.max(20, 100 - issues.length * 25)
+      };
+    }
+
+    function addBox(prims, b, colors, stroke = '#334155', alpha = 1, dashed = false) {
+      const v = [
+        { x: b.x0, y: b.y0, z: b.z0 }, { x: b.x1, y: b.y0, z: b.z0 },
+        { x: b.x1, y: b.y1, z: b.z0 }, { x: b.x0, y: b.y1, z: b.z0 },
+        { x: b.x0, y: b.y0, z: b.z1 }, { x: b.x1, y: b.y0, z: b.z1 },
+        { x: b.x1, y: b.y1, z: b.z1 }, { x: b.x0, y: b.y1, z: b.z1 }
+      ];
+      const faces = [
+        { idx: [4, 5, 6, 7], c: colors.front },
+        { idx: [1, 0, 3, 2], c: colors.back || colors.side },
+        { idx: [5, 1, 2, 6], c: colors.side },
+        { idx: [0, 4, 7, 3], c: colors.side },
+        { idx: [7, 6, 2, 3], c: colors.top },
+        { idx: [0, 1, 5, 4], c: colors.bottom || colors.side }
+      ];
+      for (const f of faces) {
+        const pts = f.idx.map(i => project(v[i]));
+        const area = (pts[1].x - pts[0].x) * (pts[2].y - pts[0].y) - (pts[2].x - pts[0].x) * (pts[1].y - pts[0].y);
+        if (area > 0) continue;
+        const depth = (pts[0].depth + pts[1].depth + pts[2].depth + pts[3].depth) / 4;
+        prims.push({ type: 'poly', pts, fill: f.c, stroke, alpha, dashed, depth });
+      }
+    }
+
+    function addPipe(prims, pA, pB, odMm, color, outlineColor = '#1E293B', steps = 12, dashed = false, alpha = 1) {
+      for (let i = 0; i < steps; i++) {
+        const t0 = i / steps, t1 = (i + 1) / steps;
+        const a = { x: pA.x + (pB.x - pA.x) * t0, y: pA.y + (pB.y - pA.y) * t0, z: pA.z + (pB.z - pA.z) * t0 };
+        const b = { x: pA.x + (pB.x - pA.x) * t1, y: pA.y + (pB.y - pA.y) * t1, z: pA.z + (pB.z - pA.z) * t1 };
+        const pa = project(a), pb = project(b);
+        prims.push({
+          type: 'tube',
+          pa, pb,
+          width: Math.max(2.4, odMm * state.zoom),
+          color, outlineColor, dashed, alpha,
+          depth: (pa.depth + pb.depth) / 2
+        });
+      }
+    }
+
+    function addDoorArc(prims, hingeX, hingeZ, radius, startDeg, endDeg) {
+      const pts = [project({ x: hingeX, y: 12, z: hingeZ })];
+      for (let deg = startDeg; deg <= endDeg; deg += 15) {
+        const r = deg * Math.PI / 180;
+        pts.push(project({ x: hingeX + Math.cos(r) * radius, y: 12, z: hingeZ + Math.sin(r) * radius }));
+      }
+      prims.push({
+        type: 'poly', pts,
+        fill: 'rgba(245,158,11,0.16)', stroke: '#F59E0B', alpha: 1, dashed: true,
+        depth: pts.reduce((s, p) => s + p.depth, 0) / pts.length - 10
+      });
+    }
+
+    function draw() {
+      const rect = canvas.getBoundingClientRect();
+      const w = rect.width, h = rect.height;
+      const styles = getComputedStyle(document.documentElement);
+      const isDark = !document.documentElement.classList.contains('light') &&
+        (styles.getPropertyValue('--background').trim().startsWith('#0') ||
+         styles.getPropertyValue('--background').trim().startsWith('#1') ||
+         styles.getPropertyValue('--background').trim().startsWith('#2'));
+      const bgColor = isDark ? '#14181F' : '#F4F6F8';
+      const gridColor = isDark ? 'rgba(148,163,184,0.14)' : 'rgba(100,116,139,0.18)';
+      const wallLine = isDark ? 'rgba(148,163,184,0.28)' : 'rgba(100,116,139,0.32)';
+      const labelColor = isDark ? '#CBD5E1' : '#334155';
+
+      ctx.fillStyle = bgColor;
+      ctx.fillRect(0, 0, w, h);
+
+      // 1. 600x600mm Raised Floor Grid (6600 x 3600 mm) + Back Wall Reference Plane (Z=0)
+      ctx.strokeStyle = gridColor;
+      ctx.lineWidth = 1;
+      for (let x = 0; x <= ROOM.W; x += 600) {
+        const a = project({ x, y: 0, z: 0 }), b = project({ x, y: 0, z: ROOM.D });
+        ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+      }
+      for (let z = 0; z <= ROOM.D; z += 600) {
+        const a = project({ x: 0, y: 0, z }), b = project({ x: ROOM.W, y: 0, z });
+        ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+      }
+      // Subtle Back Structural Wall Outline (Z=0, Y=0..3400)
+      ctx.strokeStyle = wallLine;
+      const bw0 = project({ x: 0, y: 0, z: 0 }), bw1 = project({ x: ROOM.W, y: 0, z: 0 });
+      const bw2 = project({ x: ROOM.W, y: ROOM.H, z: 0 }), bw3 = project({ x: 0, y: ROOM.H, z: 0 });
+      ctx.beginPath(); ctx.moveTo(bw0.x, bw0.y); ctx.lineTo(bw1.x, bw1.y); ctx.lineTo(bw2.x, bw2.y); ctx.lineTo(bw3.x, bw3.y); ctx.closePath(); ctx.stroke();
+
+      const prims = [];
+
+      // 2. Door Swing & Service Clearance Zones (Y=12)
+      if (state.showHelpers) {
+        // CDS Dual-Door + Drum Cart Service Zone (900mm deep in front of CDS)
+        addBox(prims, { x0: 1400, x1: 2900, y0: 5, y1: 20, z0: 940, z1: 1840 },
+          { front: 'rgba(245,158,11,0.16)', side: 'rgba(245,158,11,0.16)', top: 'rgba(245,158,11,0.16)' }, '#F59E0B', 1, true);
+        addDoorArc(prims, 3400, 460, 650, 0, 90);
+        addDoorArc(prims, 4450, 460, 650, 0, 90);
+      }
+
+      // 3. Floor Equipment Lineup (Real Dimensions)
+      // 3a. LCP-01 Local Control Panel
+      addBox(prims, EQ.lcp, { front: '#E2E8F0', side: '#CBD5E1', top: '#F8FAFC' }, '#334155');
+      // 3b. CDS-01 Dual-Drum Chemical Delivery System + Signal Tower + Exhaust Riser
+      addBox(prims, EQ.cds, { front: '#F1F5F9', side: '#DCE3EC', top: '#FFFFFF' }, '#334155');
+      // CDS twin front doors seam & viewing windows
+      addBox(prims, { x0: 1500, x1: 2080, y0: 700, y1: 1650, z0: 940, z1: 950 }, { front: '#CBD5E1', side: '#94A3B8', top: '#E2E8F0' }, '#475569');
+      addBox(prims, { x0: 2220, x1: 2800, y0: 700, y1: 1650, z0: 940, z1: 950 }, { front: '#CBD5E1', side: '#94A3B8', top: '#E2E8F0' }, '#475569');
+      // Signal Tower on CDS Top
+      addPipe(prims, { x: 2780, y: 2000, z: 820 }, { x: 2780, y: 2260, z: 820 }, 50, '#F59E0B', '#334155', 3);
+      // CDS Exhaust Riser -> Main Overhead Exhaust Duct
+      addPipe(prims, { x: 2150, y: 2000, z: 740 }, { x: 2150, y: RACK.exDuctY, z: RACK.exDuctZ }, 180, '#CBD5E1', '#475569', 5);
+
+      // 3c. VMB-01 & VMB-02 on Ergonomic 750mm SUS Stands
+      for (const [stand, box, exX] of [[EQ.vmb1Stand, EQ.vmb1, 3725], [EQ.vmb2Stand, EQ.vmb2, 4775]]) {
+        // 4 SUS Stand Legs (hollow open frame underneath for leak tray & drain!)
+        const legs = [[stand.x0 + 25, stand.z0 + 25], [stand.x1 - 25, stand.z0 + 25], [stand.x0 + 25, stand.z1 - 25], [stand.x1 - 25, stand.z1 - 25]];
+        for (const [lx, lz] of legs) {
+          addPipe(prims, { x: lx, y: 0, z: lz }, { x: lx, y: 750, z: lz }, 45, '#94A3B8', '#334155', 3);
+        }
+        addBox(prims, box, { front: '#F1F5F9', side: '#DCE3EC', top: '#FFFFFF' }, '#334155');
+        addBox(prims, { x0: box.x0 + 70, x1: box.x1 - 70, y0: box.y0 + 220, y1: box.y1 - 140, z0: box.z1, z1: box.z1 + 8 },
+          { front: '#CBD5E1', side: '#94A3B8', top: '#E2E8F0' }, '#475569');
+        // VMB Exhaust Riser -> Main Overhead Exhaust Duct
+        addPipe(prims, { x: exX, y: 1850, z: 250 }, { x: exX, y: RACK.exDuctY, z: 250 }, 115, '#CBD5E1', '#475569', 4);
+        addPipe(prims, { x: exX, y: RACK.exDuctY, z: 250 }, { x: exX, y: RACK.exDuctY, z: RACK.exDuctZ }, 115, '#CBD5E1', '#475569', 4);
+        // Chemical branch drop from Acid header into VMB top
+        addPipe(prims, { x: exX - 180, y: 1850, z: RACK.acid1Z }, { x: exX - 180, y: RACK.acid1Y, z: RACK.acid1Z }, 55, '#8C7AA9', '#334155', 4);
+      }
+      // VMB-02 Side Explosion-Proof Box + EYS Seal Fitting
+      addBox(prims, { x0: 4370, x1: 4450, y0: 1380, y1: 1520, z0: 190, z1: 310 }, { front: '#5E6770', side: '#475569', top: '#64748B' }, '#1E293B');
+      addPipe(prims, { x: 4290, y: 1450, z: 250 }, { x: 4370, y: 1450, z: 250 }, 48, '#D96B27', '#1E293B', 2);
+
+      // 3d. Chemical Day Tank + Spill Containment Bund
+      addBox(prims, EQ.bund, { front: '#CBD5E1', side: '#94A3B8', top: '#E2E8F0' }, '#475569');
+      addBox(prims, EQ.tank, { front: '#E2E8F0', side: '#CBD5E1', top: '#F8FAFC' }, '#475569');
+      addPipe(prims, { x: 5900, y: 1700, z: RACK.acid2Z }, { x: 5900, y: RACK.acid2Y, z: RACK.acid2Z }, 65, '#8C7AA9', '#334155', 4);
+
+      // 4. Multi-Tier Overhead Pipe Rack (Trapeze C-Channels + 3 Utility Layers + Main Exhaust)
+      for (const tx of RACK.trapezeX) {
+        // Two ceiling threaded rods (M10) per trapeze
+        addPipe(prims, { x: tx, y: 2150, z: 120 }, { x: tx, y: ROOM.H, z: 120 }, 18, '#64748B', '#334155', 5);
+        addPipe(prims, { x: tx, y: 2150, z: 880 }, { x: tx, y: ROOM.H, z: 880 }, 18, '#64748B', '#334155', 5);
+        // Three horizontal C-channel crossbars (Electrical / Clean Utility / Chemical)
+        addPipe(prims, { x: tx, y: RACK.trayY - 25, z: 100 }, { x: tx, y: RACK.trayY - 25, z: 520 }, 32, '#94A3B8', '#334155', 3);
+        addPipe(prims, { x: tx, y: RACK.upwY - 35,  z: 100 }, { x: tx, y: RACK.upwY - 35,  z: 880 }, 32, '#94A3B8', '#334155', 4);
+        addPipe(prims, { x: tx, y: RACK.acid1Y - 55, z: 100 }, { x: tx, y: RACK.acid1Y - 55, z: 880 }, 32, '#94A3B8', '#334155', 4);
+      }
+      // Vertical Inter-Equipment Unistrut Support Column at X=4250 (Real utility chase between VMB-01 & VMB-02!)
+      addPipe(prims, { x: 4250, y: 0, z: 180 }, { x: 4250, y: 2950, z: 180 }, 42, '#94A3B8', '#334155', 10);
+
+      // Top Tier: Negurosu QR30 Cable Rack (ONLY in Non-Hazardous Zone X=200..4120! Height=100mm side rails)
+      // Left-side Non-Hazardous Zone QR30 (Y=2900..3000, 100mm tall rails!)
+      addBox(prims, { x0: 200, x1: 4120, y0: 2900, y1: 3000, z0: RACK.trayZ0 - 8, z1: RACK.trayZ0 + 8 }, { front: '#E88D4F', side: '#C26D32', top: '#F59E0B' }, '#334155');
+      addBox(prims, { x0: 200, x1: 4120, y0: 2900, y1: 3000, z0: RACK.trayZ1 - 8, z1: RACK.trayZ1 + 8 }, { front: '#E88D4F', side: '#C26D32', top: '#F59E0B' }, '#334155');
+      for (let rx = 350; rx <= 4050; rx += 400) {
+        addPipe(prims, { x: rx, y: 2915, z: RACK.trayZ0 }, { x: rx, y: 2915, z: RACK.trayZ1 }, 20, '#CBD5E1', '#475569', 1);
+      }
+      // Explosion-Proof Zone Boundary Marker at X=4150 (Right side X>4150 has NO open cable tray!)
+      addPipe(prims, { x: 4150, y: 0, z: 40 }, { x: 4150, y: 3300, z: 40 }, 16, '#D96B27', '#D96B27', 10, true, 0.7);
+      // Non-Hazardous VMB-01 EMT Riser up to QR30 + Auto-Rendered Butterfly Clamp (Top or Bottom of QR30 rail!)
+      const clampY = state.clampPos === 'top' ? 3022 : 2878;
+      addPipe(prims, { x: 3360, y: 1450, z: 250 }, { x: 3360, y: clampY, z: 250 }, 30, '#CBD5E1', '#1E293B', 8);
+      addPipe(prims, { x: 3360, y: clampY, z: 250 }, { x: 3360, y: clampY, z: RACK.trayZ1 + 35 }, 30, '#CBD5E1', '#1E293B', 3);
+      // Auto Butterfly Clamp (QRPS1/QRPV1) gripping QR30 rail + EMT conduit
+      addBox(prims, { x0: 3325, x1: 3395, y0: clampY - 32, y1: clampY + 32, z0: RACK.trayZ1 - 22, z1: RACK.trayZ1 + 26 },
+        { front: '#10B981', side: '#059669', top: '#34D399' }, '#064E3B');
+      // LCP-01 Riser into Top QR30 Cable Tray
+      addPipe(prims, { x: 600, y: 1600, z: 250 }, { x: 600, y: 2920, z: 250 }, 48, '#CBD5E1', '#1E293B', 6);
+
+      // Mid Tier: UPW (Blue) + N2 (Yellow)
+      addPipe(prims, { x: 100, y: RACK.upwY, z: RACK.upwZ }, { x: 6500, y: RACK.upwY, z: RACK.upwZ }, RACK.upwOd, '#4A89C7', '#334155', 24);
+      addPipe(prims, { x: 100, y: RACK.n2Y,  z: RACK.n2Z },  { x: 6500, y: RACK.n2Y,  z: RACK.n2Z },  RACK.n2Od,  '#E6CF6A', '#334155', 24);
+
+      // Lower Tier: Dual Acid/Base Double Containment Headers (Purple) + Main Exhaust Duct Ø250
+      addPipe(prims, { x: 100, y: RACK.acid1Y, z: RACK.acid1Z }, { x: 6500, y: RACK.acid1Y, z: RACK.acid1Z }, RACK.acidOd, '#8C7AA9', '#334155', 24);
+      addPipe(prims, { x: 100, y: RACK.acid2Y, z: RACK.acid2Z }, { x: 6500, y: RACK.acid2Y, z: RACK.acid2Z }, RACK.acidOd, '#8C7AA9', '#334155', 24);
+      addPipe(prims, { x: 100, y: RACK.exDuctY, z: RACK.exDuctZ }, { x: 6500, y: RACK.exDuctY, z: RACK.exDuctZ }, RACK.exDuctOd, '#CBD5E1', '#475569', 26);
+
+      // 5. Guided Ghost Path (Ideal Real-World Route)
+      if (state.mode === 'guided' && state.showHelpers) {
+        const gPts = [
+          { x: 1200, y: RACK.trayY, z: 290 },
+          { x: 1200, y: 2880, z: 290 },
+          { x: 1450, y: 2880, z: 240 },
+          { x: 4250, y: 2880, z: 240 },
+          { x: 4250, y: 1450, z: 240 },
+          { x: 4370, y: 1450, z: 250 }
+        ];
+        for (let i = 0; i < gPts.length - 1; i++) {
+          addPipe(prims, gPts[i], gPts[i + 1], state.od + 18, '#06B6D4', '#0891B2', 8, true, 0.30);
+        }
+      }
+
+      // 6. User Conduit Route (EMT / RSG)
+      const evalRes = evaluateRules();
+      const hasFail = evalRes.issues.length > 0;
+      const conduitColor = hasFail
+        ? '#DC2626'
+        : (state.colorMode === 'bim' ? '#E88D4F' : (state.pipeType === 'RSG' ? '#64748B' : '#CBD5E1'));
+      const uPts = computeUserRoute();
+      for (let i = 0; i < uPts.length - 1; i++) {
+        addPipe(prims, uPts[i], uPts[i + 1], Math.max(36, state.od * 1.2), conduitColor, '#1E293B', 10);
+      }
+
+      // 7. 1700mm Operator Human Scale Reference Silhouette (standing in corridor at Z=2100)
+      if (state.showHuman) {
+        const hx = 3750, hz = 2100;
+        addPipe(prims, { x: hx - 105, y: 0, z: hz }, { x: hx - 70, y: 820, z: hz }, 95, '#64748B', '#334155', 3, false, 0.34);
+        addPipe(prims, { x: hx + 105, y: 0, z: hz }, { x: hx + 70, y: 820, z: hz }, 95, '#64748B', '#334155', 3, false, 0.34);
+        addBox(prims, { x0: hx - 170, x1: hx + 170, y0: 820, y1: 1460, z0: hz - 100, z1: hz + 100 }, { front: '#64748B', side: '#475569', top: '#94A3B8' }, '#334155', 0.30);
+        addBox(prims, { x0: hx - 90, x1: hx + 90, y0: 1500, y1: 1700, z0: hz - 95, z1: hz + 95 }, { front: '#64748B', side: '#475569', top: '#94A3B8' }, '#334155', 0.34);
+      }
+
+      // 8. Depth Sort Back-to-Front & Render
+      prims.sort((a, b) => a.depth - b.depth);
+      for (const p of prims) {
+        ctx.save();
+        ctx.globalAlpha = p.alpha ?? 1;
+        if (p.dashed) ctx.setLineDash([6, 4]);
+        if (p.type === 'poly') {
+          ctx.beginPath();
+          ctx.moveTo(p.pts[0].x, p.pts[0].y);
+          for (let i = 1; i < p.pts.length; i++) ctx.lineTo(p.pts[i].x, p.pts[i].y);
+          ctx.closePath();
+          ctx.fillStyle = p.fill; ctx.fill();
+          ctx.strokeStyle = p.stroke; ctx.lineWidth = 1.2; ctx.stroke();
+        } else if (p.type === 'tube') {
+          ctx.lineCap = 'round';
+          ctx.beginPath(); ctx.moveTo(p.pa.x, p.pa.y); ctx.lineTo(p.pb.x, p.pb.y);
+          ctx.strokeStyle = p.outlineColor; ctx.lineWidth = p.width + 2; ctx.stroke();
+          ctx.beginPath(); ctx.moveTo(p.pa.x, p.pa.y); ctx.lineTo(p.pb.x, p.pb.y);
+          ctx.strokeStyle = p.color; ctx.lineWidth = p.width; ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      // 9. Anchored 3D Equipment Labels
+      ctx.font = '700 10px ui-monospace, monospace';
+      ctx.fillStyle = labelColor;
+      const tags = [
+        { p: { x: 600,  y: 1700, z: 200 }, t: 'LCP-01' },
+        { p: { x: 2150, y: 2080, z: 500 }, t: 'CDS-01 (雙200L桶)' },
+        { p: { x: 3725, y: 1930, z: 250 }, t: 'VMB-01' },
+        { p: { x: 4775, y: 1930, z: 250 }, t: 'VMB-02 (防爆)' },
+        { p: { x: 5900, y: 1780, z: 460 }, t: 'TANK-01' }
+      ];
+      for (const tg of tags) {
+        const sp = project(tg.p);
+        ctx.fillText(tg.t, sp.x - 28, sp.y);
+      }
+
+      // Live In-Viewport Violation Banner
+      if (hasFail) {
+        const anchor = project({ x: state.dropX, y: state.routeY + 120, z: state.routeZ });
+        const msg = `✗ ${evalRes.issues[0].title}`;
+        ctx.font = '600 11px sans-serif';
+        const tw = ctx.measureText(msg).width + 18;
+        ctx.fillStyle = '#DC2626';
+        ctx.beginPath(); ctx.roundRect(anchor.x - tw / 2, anchor.y - 26, tw, 24, 6); ctx.fill();
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillText(msg, anchor.x - tw / 2 + 9, anchor.y - 10);
+      }
+
+      // Rotating XYZ Axis Triad
+      drawAxisTriad(w - 305, h - 76);
+    }
+
+    function drawAxisTriad(ox, oy) {
+      const len = 34;
+      const axes = [
+        { v: { x: 1, y: 0, z: 0 }, color: '#EF4444', label: '+X 右' },
+        { v: { x: 0, y: 1, z: 0 }, color: '#10B981', label: '+Y 上' },
+        { v: { x: 0, y: 0, z: 1 }, color: '#3B82F6', label: '+Z 前' }
+      ];
+      const cyaw = Math.cos(state.yaw), syaw = Math.sin(state.yaw);
+      const cp = Math.cos(state.pitch), sp = Math.sin(state.pitch);
+      const items = axes.map(a => {
+        const rx = a.v.x * cyaw - a.v.z * syaw;
+        const rz1 = a.v.x * syaw + a.v.z * cyaw;
+        const ry = a.v.y * cp - rz1 * sp;
+        const rz = a.v.y * sp + rz1 * cp;
+        return { ...a, x: ox + rx * len, y: oy - ry * len, depth: rz };
+      }).sort((a, b) => a.depth - b.depth);
+      ctx.font = '700 10px ui-monospace, monospace';
+      for (const it of items) {
+        ctx.beginPath(); ctx.moveTo(ox, oy); ctx.lineTo(it.x, it.y);
+        ctx.strokeStyle = it.color; ctx.lineWidth = 2.2; ctx.stroke();
+        ctx.fillStyle = it.color; ctx.fillText(it.label, it.x + 3, it.y + 3);
+      }
+    }
+
+    function updateAndDraw() {
+      state.routeY = Number(document.getElementById('elev-slider').value);
+      state.routeZ = Number(document.getElementById('depth-slider').value);
+      state.dropX  = Number(document.getElementById('dropx-slider').value);
+
+      document.getElementById('elev-readout').textContent  = `${state.routeY} mm`;
+      document.getElementById('depth-readout').textContent = `${state.routeZ} mm`;
+      document.getElementById('dropx-readout').textContent = `${state.dropX} mm`;
+
+      const r = evaluateRules();
+      const setStat = (id, ok, okTxt, failTxt) => {
+        const el = document.getElementById(id);
+        el.textContent = ok ? okTxt : failTxt;
+        el.style.color = ok ? '#10B981' : '#DC2626';
+      };
+      setStat('stat-drywet', r.dryWetOk, '合規 ✓', '化管下方 ✗');
+      setStat('stat-clash',  r.clashOk,  '無碰撞 ✓', '干涉違規 ✗');
+      setStat('stat-ex',     r.exOk,     `${state.pipeCode}+EYS ✓`, '禁配 EMT ✗');
+      draw();
+    }
+
+    function selectPart(el, code, od, thickness, radius, pipeType) {
+      state.pipeCode = code; state.od = od; state.thickness = thickness;
+      state.bendRadius = radius; state.pipeType = pipeType;
+      document.querySelectorAll('.part-card').forEach(c => {
+        c.className = 'part-card w-full text-left p-2 rounded-lg border border-[var(--border)] hover:border-[var(--primary)] transition';
+      });
+      el.className = 'part-card w-full text-left p-2 rounded-lg border-2 border-[var(--primary)] bg-[var(--background)] transition';
+      updateAndDraw();
+    }
+
+    function setClampPos(pos) {
+      state.clampPos = pos;
+      document.getElementById('clamp-top').className = pos === 'top'
+        ? 'py-1 rounded border-2 border-[var(--primary)] bg-[var(--background)] font-medium text-[11px]'
+        : 'py-1 rounded border border-[var(--border)] text-[var(--muted-foreground)] text-[11px]';
+      document.getElementById('clamp-bot').className = pos === 'bottom'
+        ? 'py-1 rounded border-2 border-[var(--primary)] bg-[var(--background)] font-medium text-[11px]'
+        : 'py-1 rounded border border-[var(--border)] text-[var(--muted-foreground)] text-[11px]';
+      document.getElementById('clamp-badge').textContent = pos === 'top' ? 'QRPS1 (上方扣固) ✓' : 'QRPS1 (下方扣固) ✓';
+      draw();
+    }
+    function setView(v) {
+      if (v === 'front') { state.yaw = 0; state.pitch = 0; }
+      else if (v === 'right') { state.yaw = -Math.PI / 2; state.pitch = 0; }
+      else if (v === 'top') { state.yaw = 0; state.pitch = Math.PI / 2 - 0.001; }
+      else { state.yaw = -0.52; state.pitch = 0.36; }
+      draw();
+    }
+    function resetCamera() {
+      state.yaw = -0.52; state.pitch = 0.36; state.zoom = 0.145;
+      state.target = { x: 3300, y: 1550, z: 650 };
+      draw();
+    }
+    function setMode(m) {
+      state.mode = m;
+      const g = m === 'guided';
+      document.getElementById('btn-guided').className = g ? 'px-2.5 py-1 rounded font-medium bg-[var(--primary)] text-[var(--primary-foreground)]' : 'px-2.5 py-1 rounded font-medium text-[var(--muted-foreground)]';
+      document.getElementById('btn-exam').className = !g ? 'px-2.5 py-1 rounded font-medium bg-[var(--primary)] text-[var(--primary-foreground)]' : 'px-2.5 py-1 rounded font-medium text-[var(--muted-foreground)]';
+      document.getElementById('coaching-tip').style.display = g ? 'block' : 'none';
+      draw();
+    }
+    function toggleRule() { state.rule = state.rule === 'TW_CNS' ? 'JP_JIS' : 'TW_CNS'; document.getElementById('rule-label').textContent = state.rule; }
+    function toggleColorMode() { state.colorMode = state.colorMode === 'band' ? 'bim' : 'band'; document.getElementById('color-label').textContent = state.colorMode === 'band' ? '實物+色帶' : 'BIM全色'; draw(); }
+    function toggleHelpers() { state.showHelpers = !state.showHelpers; draw(); }
+    function toggleHuman() { state.showHuman = !state.showHuman; draw(); }
+
+    function openReport() {
+      const r = evaluateRules();
+      document.getElementById('report-rule').textContent = state.rule;
+      document.getElementById('score-badge').textContent = r.score;
+      document.getElementById('score-badge').style.borderColor = r.issues.length ? '#DC2626' : '#10B981';
+      document.getElementById('score-title').textContent = r.issues.length ? `發現 ${r.issues.length} 項實務違規` : '優良施工 · 符合實務規範';
+      const rows = [
+        { ok: r.dryWetOk, tag: '電上化下分層原則', msg: r.dryWetOk ? `支管位於 Y=${state.routeY}mm（高於酸鹼雙層管 Y=2200mm），避免化學滴漏風險。` : r.issues.find(i => i.key === 'drywet').msg },
+        { ok: r.clashOk,  tag: '多層管架與機台淨空', msg: r.clashOk ? `成功避開 Ø250 主排氣風管並沿 VMB-01/02 間隙柱位（X=${state.dropX}mm）下管。` : (r.issues.find(i => i.key === 'exhaust' || i.key === 'drop').msg) },
+        { ok: r.exOk,     tag: '防爆區管材與 EYS', msg: r.exOk ? `已選用 ${state.pipeCode} 搭配島田 EYS 密封接頭側面入盒。` : r.issues.find(i => i.key === 'ex').msg }
+      ];
+      document.getElementById('report-items').innerHTML = rows.map(it => `
+        <div class="p-2.5 rounded-lg border ${it.ok ? 'border-[var(--border)] bg-[var(--background)]' : 'border-[#DC2626] bg-[#DC2626]/10'}">
+          <div class="flex items-center justify-between font-semibold">
+            <span>${it.ok ? '✓' : '✗'} ${it.tag}</span>
+            <span class="font-mono text-[10px]" style="color:${it.ok ? '#10B981' : '#DC2626'}">${it.ok ? 'PASS' : 'FAIL'}</span>
+          </div>
+          <p class="text-[11px] text-[var(--muted-foreground)] mt-1 leading-relaxed">${it.msg}</p>
+        </div>
+      `).join('');
+      document.getElementById('report-drawer').classList.remove('hidden');
+    }
+    function closeReport() { document.getElementById('report-drawer').classList.add('hidden'); }
+
+    // Orbit (Left Drag) + Pan (Right Drag or Shift+Left Drag) + Wheel Zoom
+    let modeDrag = null, lastX = 0, lastY = 0;
+    canvas.addEventListener('contextmenu', e => e.preventDefault());
+    canvas.addEventListener('pointerdown', e => {
+      modeDrag = (e.button === 2 || e.shiftKey) ? 'pan' : 'orbit';
+      lastX = e.clientX; lastY = e.clientY;
+      canvas.setPointerCapture(e.pointerId);
+    });
+    canvas.addEventListener('pointermove', e => {
+      if (!modeDrag) return;
+      const dx = e.clientX - lastX, dy = e.clientY - lastY;
+      if (modeDrag === 'orbit') {
+        state.yaw -= dx * 0.007;
+        state.pitch = Math.max(-Math.PI / 2 + 0.05, Math.min(Math.PI / 2 - 0.05, state.pitch + dy * 0.007));
+      } else {
+        const panScale = 1 / state.zoom;
+        const cy = Math.cos(state.yaw), sy = Math.sin(state.yaw);
+        state.target.x -= dx * panScale * cy;
+        state.target.z += dx * panScale * sy;
+        state.target.y += dy * panScale;
+      }
+      lastX = e.clientX; lastY = e.clientY;
+      draw();
+    });
+    canvas.addEventListener('pointerup', () => { modeDrag = null; });
+    canvas.addEventListener('wheel', e => {
+      e.preventDefault();
+      state.zoom = Math.max(0.07, Math.min(0.45, state.zoom * (e.deltaY > 0 ? 0.92 : 1.08)));
+      draw();
+    }, { passive: false });
+
+    window.addEventListener('keydown', e => {
+      if (e.key === '1') setView('front');
+      else if (e.key === '2') setView('right');
+      else if (e.key === '3') setView('top');
+      else if (e.key === '4') setView('iso');
+      else if (e.key.toLowerCase() === 'f') resetCamera();
+      else if (e.key.toLowerCase() === 'h') toggleHelpers();
+      else if (e.key.toLowerCase() === 'p') toggleHuman();
+      else if (e.key === 'Escape') closeReport();
+    });
+
+    window.addEventListener('resize', resizeCanvas);
+    window.addEventListener('themechange', draw);
+    resizeCanvas();
+    updateAndDraw();
+  </script>
+</body>
+</html>
