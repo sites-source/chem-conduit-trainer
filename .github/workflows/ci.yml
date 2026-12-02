@@ -26,12 +26,19 @@ jobs:
           if-no-files-found: ignore
 
   e2e:
-    name: "Shard ${{ matrix.shard == '1/2' && '2' || '3' }}: Playwright ${{ matrix.shard }}"
+    name: "Shard ${{ matrix.n }}: Playwright ${{ matrix.label }}"
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        shard: ['1/2', '2/2']
+        include:
+          # 計畫書 §8.4：Shard 2＝冒煙／快捷鍵／效能；Shard 3＝長流程關卡
+          - n: 2
+            label: smoke-shortcuts-perf
+            specs: tests/e2e/00-boot.spec.ts tests/e2e/01-smoke-catalog.spec.ts tests/e2e/02-viewport-shortcuts.spec.ts tests/e2e/05-perf-zero-texture.spec.ts
+          - n: 3
+            label: guided-exam
+            specs: tests/e2e/03-level-guided.spec.ts tests/e2e/04-level-exam-scoring.spec.ts
     env:
       CI: 'true'
     steps:
@@ -42,7 +49,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps chromium
-      - run: npx playwright test --shard=${{ matrix.shard }}
+      - run: npx playwright test ${{ matrix.specs }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
