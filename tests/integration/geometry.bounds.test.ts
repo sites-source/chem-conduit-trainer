@@ -3,12 +3,19 @@
  * 頂點數 > 0、索引完整、零 NaN、材質無 map；並驗證四個場景的 draw call／三角形預算。
  */
 import { describe, expect, it } from 'vitest';
-import { BufferGeometry, Mesh } from 'three';
+import { BufferGeometry, Mesh, Vector3 } from 'three';
+import { traceRun } from '../../src/core/bending';
+import { LEVELS } from '../../src/data/levels';
 import { BENDER_SHOES, CONDUITS, PARTS, getConduit, getPart } from '../../src/data/catalog';
 import { EQUIPMENT } from '../../src/data/equipment';
 import { EQUIPMENT_IDS, SCENES } from '../../src/data/scenes';
 import {
   allCachedMaterials,
+  batchEntities,
+  buildPlacedPartGeometry,
+  entityWorld,
+  runCenterline,
+  uidAtFace,
   boundsOf,
   buildClearanceGeometry,
   buildConduitStraight,
@@ -293,5 +300,43 @@ describe('scenes：預算與零貼圖', () => {
     getLineMaterial();
     getLineMaterial('#F59E0B', true);
     for (const m of allCachedMaterials()) expect((m as { map?: unknown }).map ?? null).toBeNull();
+  });
+});
+
+describe('Wave 3：放置實體幾何（lengthMm、traceRun 一致、合併批次）', () => {
+  it('PlacedPart.lengthMm 裁切 C 型鋼與全ねじボルト', () => {
+    const d1 = getPart('negurosu-D1');
+    const g = buildPlacedPartGeometry(d1, 4500);
+    expect(boundsOf(g.pieces).getSize(new Vector3()).x * 1000).toBeCloseTo(4500, 0);
+    const rod = buildPlacedPartGeometry(getPart('negurosu-U-ZW3-1000'), 3440);
+    expect(boundsOf(rod.pieces, rod.lines).getSize(new Vector3()).y * 1000).toBeCloseTo(3440, 0);
+    // 無 lengthMm → 型錄定尺
+    expect(boundsOf(buildPlacedPartGeometry(d1).pieces).getSize(new Vector3()).x * 1000).toBeCloseTo(2500, 0);
+  });
+
+  it.each(Object.values(LEVELS).map((l) => [l!.id, l!] as const))('%s 參考解答：管路終點＝traceRun、全部實體幾何無 NaN、批次 draw calls 固定', (_id, level) => {
+    for (const e of level.solution) {
+      if (e.type === 'run') {
+        const { end } = runCenterline(e, getPart);
+        const t = traceRun(e).endMm;
+        expect(Math.hypot(end.p.x - t.x, end.p.y - t.y, end.p.z - t.z)).toBeLessThan(0.01);
+      }
+      const w = entityWorld(e, 'real');
+      expect(w.pieces.length, e.uid).toBeGreaterThan(0);
+      for (const pc of w.pieces) checkGeometry(pc.geometry, e.uid);
+    }
+    const b = batchEntities(level.solution, 'real');
+    // 每材質一個 Mesh＋輪廓／虛線／細節線各 1 → 與實體數無關
+    expect(b.batches.length + 3).toBeLessThanOrEqual(16);
+    let tris = 0;
+    for (const x of b.batches) {
+      tris += x.geometry.getAttribute('position').count / 3;
+      const covered = x.ranges.reduce((a, r) => a + r.count, 0);
+      expect(covered).toBe(x.geometry.getAttribute('position').count / 3);
+    }
+    expect(tris).toBeLessThan(60_000);
+    // 三角形 → uid 回查
+    const first = b.batches[0];
+    if (first && first.ranges[0]) expect(uidAtFace(first, first.ranges[0].start)).toBe(first.ranges[0].uid);
   });
 });

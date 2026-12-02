@@ -3,16 +3,13 @@
  * 房間外殼（單面牆：自房外自動剔除＝剖切視覺；EX 區界牆半透明剖切）、高架地板格線、
  * 機台、三層門型吊架、障礙管、NX 的 QR30 線槽、淨空量體（H）、1700mm 人模（P）、玩家放置的零件與管路。
  */
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
 import { Html } from '@react-three/drei';
-import { FrontSide, MeshLambertMaterial } from 'three';
-import { getConduit, getPart } from '../data/catalog';
+import { FrontSide, MeshLambertMaterial, type Group } from 'three';
 import { PALETTE } from '../data/palette';
 import { getScene } from '../data/scenes';
 import {
   buildHumanSilhouette,
-  buildPartGeometry,
-  buildRunGeometry,
   buildSceneStatic,
   getClearanceMaterial,
   getLineMaterial,
@@ -22,8 +19,9 @@ import {
   s,
 } from '../core/geometry';
 import { useSession } from '../store/useSession';
-import type { PlacedEntity, SceneId } from '../types';
-import { DashedLines, PartMesh } from './PartMesh';
+import type { SceneId } from '../types';
+import { DashedLines } from './PartMesh';
+import { EntitiesLayer, GhostLayer, LiveFeedback, PlacementController, SubmittedCallouts } from './Interaction';
 
 const wallMat = new MeshLambertMaterial({ color: ROOM_COLORS.wall, side: FrontSide });
 const floorMat = new MeshLambertMaterial({ color: ROOM_COLORS.floor, side: FrontSide, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 2 });
@@ -51,37 +49,12 @@ export function Lights() {
   );
 }
 
-function EntityView({ entity, selected }: { entity: PlacedEntity; selected: boolean }) {
-  const colorMode = useSession((st) => st.colorMode);
-  const select = useSession((st) => st.select);
-  const built = useMemo(() => {
-    if (entity.type === 'run') {
-      const c = getConduit(entity.size);
-      return { g: buildRunGeometry(entity, c, getPart), system: c.system };
-    }
-    const p = getPart(entity.partId);
-    return { g: buildPartGeometry(p), system: p.systems.length === 1 ? (p.systems[0] ?? 'ANY') : ('ANY' as const) };
-  }, [entity]);
-  const part = (
-    <PartMesh part={built.g} system={built.system} colorMode={colorMode} selected={selected} onClick={() => select(entity.uid)} />
-  );
-  if (entity.type === 'run') return part;
-  const r = entity.rotationDeg;
-  const d = Math.PI / 180;
-  return (
-    <group position={[s(entity.positionMm.x), s(entity.positionMm.y), s(entity.positionMm.z)]} rotation={[r.x * d, r.y * d, r.z * d]}>
-      {part}
-    </group>
-  );
-}
-
 export function BimScene({ sceneId }: { sceneId: SceneId }) {
   const scene = getScene(sceneId);
   const features = useSession((st) => st.features);
   const showClearance = useSession((st) => st.showClearance);
   const showHuman = useSession((st) => st.showHumanScale);
-  const entities = useSession((st) => st.entities);
-  const selection = useSession((st) => st.selection);
+  const pickRoot = useRef<Group>(null);
   const st = useMemo(() => buildSceneStatic(scene, features), [scene, features]);
   const human = useMemo(() => buildHumanSilhouette(1700), []);
   const { d: D, h: H } = scene.roomMm;
@@ -90,6 +63,7 @@ export function BimScene({ sceneId }: { sceneId: SceneId }) {
   return (
     <group>
       <Lights />
+      <group ref={pickRoot}>
       {/* 房間外殼 */}
       <mesh geometry={st.room.floor} material={floorMat} />
       <mesh geometry={st.room.walls} material={wallMat} />
@@ -128,6 +102,10 @@ export function BimScene({ sceneId }: { sceneId: SceneId }) {
       <lineSegments geometry={st.edges} material={getLineMaterial(OUTLINE_COLOR)} />
       <lineSegments geometry={st.detailLines} material={getLineMaterial(OUTLINE_COLOR, false, 0.8)} />
 
+      {/* 玩家放置的零件與管路（每材質合併；點選以三角形範圍回查 uid） */}
+      <EntitiesLayer />
+      </group>
+
       {/* 淨空量體（H） */}
       {showClearance && (
         <>
@@ -146,10 +124,11 @@ export function BimScene({ sceneId }: { sceneId: SceneId }) {
         </group>
       )}
 
-      {/* 玩家放置的零件與管路 */}
-      {entities.map((e) => (
-        <EntityView key={e.uid} entity={e} selected={selection === e.uid} />
-      ))}
+      {/* 教學鬼影（H）、放置預覽、即時碰撞回饋、提交後標記 */}
+      <GhostLayer />
+      <PlacementController pickRoot={pickRoot} />
+      <LiveFeedback />
+      <SubmittedCallouts />
     </group>
   );
 }

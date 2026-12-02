@@ -3,7 +3,7 @@
  * 重複件以 InstancedMesh 繪製；'pending'（待確認示意包絡）以半透明＋虛線框呈現。
  */
 import { useLayoutEffect, useMemo, useRef } from 'react';
-import { EdgesGeometry, InstancedMesh, LineSegments, Matrix4, Vector3, type BufferGeometry } from 'three';
+import { EdgesGeometry, InstancedMesh, LineSegments, Matrix4, Vector3, type BufferGeometry, type Material } from 'three';
 import type { ColorModeId } from '../data/palette';
 import { PALETTE } from '../data/palette';
 import {
@@ -38,7 +38,7 @@ export function edgesForPieces(pieces: readonly GeoPiece[], roleFilter: (p: GeoP
   return linesFromMm(arr);
 }
 
-function Instanced({ piece, color }: { piece: GeoPiece; color: string }) {
+function Instanced({ piece, color, material }: { piece: GeoPiece; color: string; material?: Material | undefined }) {
   const ref = useRef<InstancedMesh>(null);
   const count = piece.instances?.length ?? 0;
   useLayoutEffect(() => {
@@ -48,7 +48,7 @@ function Instanced({ piece, color }: { piece: GeoPiece; color: string }) {
     m.instanceMatrix.needsUpdate = true;
     m.computeBoundingSphere();
   }, [piece]);
-  return <instancedMesh ref={ref} args={[piece.geometry, getMaterial(piece.role, color), count]} />;
+  return <instancedMesh ref={ref} args={[piece.geometry, material ?? getMaterial(piece.role, color), count]} />;
 }
 
 export function DashedLines({ geometry, color, opacity = 1 }: { geometry: BufferGeometry; color: string; opacity?: number }) {
@@ -66,12 +66,16 @@ export interface PartMeshProps {
   /** 選取高亮：輪廓改用教學青藍 */
   selected?: boolean;
   onClick?: () => void;
+  /** 覆寫全部面材質（鬼影／放置預覽） */
+  materialOverride?: Material;
+  /** 覆寫輪廓色 */
+  outlineColor?: string;
 }
 
-export function PartMesh({ part, system, colorMode, selected, onClick }: PartMeshProps) {
+export function PartMesh({ part, system, colorMode, selected, onClick, materialOverride, outlineColor }: PartMeshProps) {
   const solidEdges = useMemo(() => edgesForPieces(part.pieces, (p) => p.role !== 'pending'), [part]);
   const pendingEdges = useMemo(() => edgesForPieces(part.pieces, (p) => p.role === 'pending'), [part]);
-  const outline = selected ? PALETTE.ghost.color : OUTLINE_COLOR;
+  const outline = outlineColor ?? (selected ? PALETTE.ghost.color : OUTLINE_COLOR);
   return (
     <group
       onClick={
@@ -86,9 +90,9 @@ export function PartMesh({ part, system, colorMode, selected, onClick }: PartMes
       {part.pieces.map((pc, i) => {
         const color = pc.color ?? resolveRoleColor(pc.role, system, colorMode);
         return pc.instances ? (
-          <Instanced key={i} piece={pc} color={color} />
+          <Instanced key={i} piece={pc} color={color} material={materialOverride} />
         ) : (
-          <mesh key={i} geometry={pc.geometry} material={getMaterial(pc.role, color)} />
+          <mesh key={i} geometry={pc.geometry} material={materialOverride ?? getMaterial(pc.role, color)} />
         );
       })}
       {solidEdges.getAttribute('position').count > 0 && <lineSegments geometry={solidEdges} material={getLineMaterial(outline)} />}
