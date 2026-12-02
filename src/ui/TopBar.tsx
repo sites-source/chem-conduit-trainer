@@ -7,11 +7,11 @@ import { SCENES } from '../data/scenes';
 import { RULE_SETS } from '../data/rules';
 import { COLOR_MODES } from '../data/palette';
 import { useSession } from '../store/useSession';
-import type { LevelId, RuleSetId, SceneId } from '../types';
-import { SCENE_IDS, defaultLevelFor, useLevel, useSceneId } from './context';
+import { LEVELS } from '../data/levels';
+import type { LevelConfig, LevelId, RuleSetId, SceneId } from '../types';
+import { loadSolution, submitLevel, switchLevel } from './actions';
+import { useLevel, useSceneId } from './context';
 import { StepPills, useStepProgress } from './MissionGuide';
-import { LEVEL_IDS, getLevelMeta } from './placeholderLevels';
-import { uiStore } from './uiStore';
 
 const RULE_IDS: readonly RuleSetId[] = ['TW_CNS', 'JP_JIS'];
 const levelLabel = (id: LevelId) => `LV.${id.slice(2)}`;
@@ -23,27 +23,15 @@ export function TopBar() {
   const setMode = useSession((s) => s.setMode);
   const setRuleSet = useSession((s) => s.setRuleSet);
   const toggleColorMode = useSession((s) => s.toggleColorMode);
-  const loadLevel = useSession((s) => s.loadLevel);
-  const setSubmitted = useSession((s) => s.setSubmitted);
   const sceneId = useSceneId();
   const level = useLevel();
   const progress = useStepProgress();
   const scene = SCENES[sceneId];
   const currentStep = progress.steps[progress.current];
 
-  const pickLevel = (id: LevelId) => {
-    const meta = getLevelMeta(id);
-    const target = meta.sceneIds.includes(sceneId) ? sceneId : meta.sceneIds[0];
-    if (target) loadLevel(id, target);
-  };
-  const pickScene = (id: SceneId) => {
-    const lv = level.sceneIds.includes(id) ? level.id : defaultLevelFor(SCENES[id].zone);
-    loadLevel(lv, id);
-  };
-  const submit = () => {
-    setSubmitted(true);
-    uiStore.getState().setReportOpen(true);
-  };
+  const levels = Object.values(LEVELS).filter((l): l is LevelConfig => l !== undefined);
+  const pickLevel = (id: LevelId) => switchLevel(id, sceneId);
+  const pickScene = (id: SceneId) => switchLevel(level.id, id);
 
   return (
     <div className="topbar" data-testid="hud-topbar">
@@ -55,9 +43,9 @@ export function TopBar() {
           aria-label="關卡"
           data-testid="level-select"
         >
-          {LEVEL_IDS.map((id) => (
-            <option key={id} value={id}>
-              {levelLabel(id)}
+          {levels.map((l) => (
+            <option key={l.id} value={l.id}>
+              {levelLabel(l.id)}
             </option>
           ))}
         </select>
@@ -72,6 +60,11 @@ export function TopBar() {
           </div>
         </div>
         {mode === 'guided' && <StepPills progress={progress} />}
+        {mode === 'guided' && (
+          <button className="hud-btn hud-btn--outline" style={{ height: 24, padding: '0 6px', fontSize: 11 }} onClick={loadSolution} title="依安裝順序載入參考解答（教學用）" data-testid="load-solution">
+            示範解答
+          </button>
+        )}
       </div>
 
       <div className="hud-island topbar__center" data-hud-island="topbar-center">
@@ -116,7 +109,7 @@ export function TopBar() {
           title={scene.names.zhTW}
           data-testid="scene-select"
         >
-          {SCENE_IDS.map((id) => (
+          {level.sceneIds.map((id) => (
             <option key={id} value={id}>
               {id}
             </option>
@@ -124,7 +117,7 @@ export function TopBar() {
         </select>
       </div>
 
-      <button className="hud-btn hud-btn--primary hud-island" onClick={submit} data-testid="submit-btn" data-hud-island="submit">
+      <button className="hud-btn hud-btn--primary hud-island" onClick={submitLevel} data-testid="submit-btn" data-hud-island="submit">
         提交驗收
       </button>
     </div>

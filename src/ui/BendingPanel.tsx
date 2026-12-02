@@ -9,9 +9,11 @@ import { PARTS, getConduit, getShoeForSize } from '../data/catalog';
 import { RULE_SETS } from '../data/rules';
 import { SCENES } from '../data/scenes';
 import { useSession } from '../store/useSession';
-import type { BenderShoeSpec, EmtSizeId, PartSpec, RsgSizeId } from '../types';
-import { useActiveSize, useSceneId, useSelectedRun } from './context';
-import { existingRunBendDeg, readBend90, readEmtFactoryOffset, readOffset, readSaddle } from './engine';
+import { bendDirections, runEnd } from '../store/levelRuntime';
+import type { BenderShoeSpec, ConduitRun, ConduitSizeId, Dir3, EmtSizeId, PartSpec, RsgSizeId } from '../types';
+import { addFactoryBend, addOffset, addShoeBend, addStraight, finishRun, removeLastSegment, setRackSide, startRun } from './actions';
+import { useActiveRun, useActiveSize, useLevel, useSceneId, useSelectedRun } from './context';
+import { existingRunBendDeg, offsetStraightMm, readBend90, readEmtFactoryOffset, readOffset, readSaddle } from './engine';
 import { useStepProgress } from './MissionGuide';
 import { useUi, type BendKind } from './uiStore';
 
@@ -188,20 +190,197 @@ function ChemClearance() {
   return <Readout k={`化學管淨距 ≥${req}`} v={mm(measured)} testId="ro-chem" />;
 }
 
+const AXIS_LABEL = (d: Dir3): string => {
+  if (Math.abs(d.x) > 0.5) return d.x > 0 ? '+X' : '−X';
+  if (Math.abs(d.y) > 0.5) return d.y > 0 ? '+Y' : '−Y';
+  return d.z > 0 ? '+Z' : '−Z';
+};
+const dirKey = (d: Dir3) => AXIS_LABEL(d);
+
+function safeEnd(run: ConduitRun) {
+  try {
+    return runEnd(run);
+  } catch {
+    return null;
+  }
+}
+
+/** 彎管模式：佈管編輯器（每個動作＝一次 updateEntity，可 undo） */
+function RunEditor({ size }: { size: ConduitSizeId }) {
+  const run = useActiveRun();
+  const selected = useSelectedRun();
+  const setActiveRun = useSession((s) => s.setActiveRun);
+  const sceneId = useSceneId();
+  const level = useLevel();
+  const angleDeg = useUi((s) => s.angleDeg);
+  const setAngle = useUi((s) => s.setAngle);
+  const straightMm = useUi((s) => s.straightMm);
+  const setStraight = useUi((s) => s.setStraight);
+  const runOffsetMm = useUi((s) => s.runOffsetMm);
+  const setRunOffset = useUi((s) => s.setRunOffset);
+  const offsetDir = useUi((s) => s.offsetDir);
+  const setOffsetDir = useUi((s) => s.setOffsetDir);
+  const rackSideUi = useUi((s) => s.rackSide);
+
+  if (!run) {
+    return (
+      <>
+        <div className="field-label">
+          <span>起點 {level.fromPort}</span>
+          <b className="num">{size}</b>
+        </div>
+        <button className="hud-btn hud-btn--primary" style={{ justifyContent: 'center' }} onClick={() => startRun(size)} data-testid="run-start">
+          從起點開始佈管
+        </button>
+        {selected && (
+          <button className="hud-btn hud-btn--outline" style={{ justifyContent: 'center' }} onClick={() => setActiveRun(selected.uid)} data-testid="run-continue">
+            續編選取管路 {selected.size}
+          </button>
+        )}
+      </>
+    );
+  }
+
+  const isEmt = run.size.startsWith('E');
+  const end = safeEnd(run);
+  const dirs = end ? bendDirections(end.endDir) : [];
+  const offDir = dirs.find((d) => offsetDir && dirKey(d) === dirKey(offsetDir)) ?? dirs[0];
+  const shoe = isEmt ? null : getShoeForSize(run.size);
+  const offsetPlan = shoe ? offsetStraightMm(runOffsetMm, angleDeg, shoe.centerRadiusMm) : null;
+  const hasRack = !!SCENES[sceneId].cableRack;
+  const rackSide = rackSideUi ?? level.rackSide ?? 'top';
+
+  return (
+    <>
+      <div className="readout" data-testid="run-end">
+        <div className="readout__k">
+          終點（{run.segments.length} 段）· 方向 {end ? AXIS_LABEL(end.endDir) : '—'}
+        </div>
+        <div className="readout__v" style={{ fontSize: 11.5 }}>
+          {end ? `X ${end.endMm.x.toFixed(0)}  Y ${end.endMm.y.toFixed(0)}  Z ${end.endMm.z.toFixed(0)}` : '—'}
+        </div>
+      </div>
+      <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
+        <span className="muted" style={{ fontSize: 11, flex: 'none' }}>直管</span>
+        <input
+          className="hud-select num"
+          style={{ width: 70, cursor: 'text' }}
+          type="number"
+          min={10}
+          max={6000}
+          step={10}
+          value={straightMm}
+          onChange={(e) => setStraight(Number(e.target.value))}
+          aria-label="直管長度 mm"
+          data-testid="straight-input"
+        />
+        <span className="muted" style={{ fontSize: 10 }}>mm</span>
+        <button className="hud-btn hud-btn--outline" style={{ marginLeft: 'auto' }} disabled={!(straightMm > 0)} onClick={() => addStraight(straightMm)} data-testid="add-straight">
+          ＋直管
+        </button>
+      </div>
+      {!isEmt && (
+        <div className="angle-row">
+          {ANGLES.map((a) => (
+            <button key={a} className="hud-btn" aria-pressed={angleDeg === a} onClick={() => setAngle(a)} data-testid={`run-angle-${a}`}>
+              {deg(a)}°
+            </button>
+          ))}
+        </div>
+      )}
+      <div style={{ display: 'flex', gap: 3, alignItems: 'center' }}>
+        <span className="muted" style={{ fontSize: 11, flex: 'none', marginRight: 2 }}>{isEmt ? 'DS03 彎向' : `彎 ${deg(angleDeg)}° 向`}</span>
+        {dirs.map((d) => (
+          <button
+            key={dirKey(d)}
+            className="hud-btn hud-btn--outline num"
+            style={{ flex: 1, padding: 0, justifyContent: 'center', fontSize: 11 }}
+            onClick={() => (isEmt ? addFactoryBend(d) : addShoeBend(angleDeg, d))}
+            title={isEmt ? `加 DS03 90° 成品彎頭，彎向 ${AXIS_LABEL(d)}` : `加 ${deg(angleDeg)}° 鞋模彎 R${shoe?.centerRadiusMm}，彎向 ${AXIS_LABEL(d)}`}
+            data-testid={`bend-dir-${dirKey(d)}`}
+          >
+            {AXIS_LABEL(d)}
+          </button>
+        ))}
+      </div>
+      {!isEmt && end && offDir && (
+        <div style={{ display: 'flex', gap: 3, alignItems: 'center' }}>
+          <span className="muted" style={{ fontSize: 11, flex: 'none' }}>Offset</span>
+          <input
+            className="hud-select num"
+            style={{ width: 56, cursor: 'text' }}
+            type="number"
+            min={10}
+            step={10}
+            value={runOffsetMm}
+            onChange={(e) => setRunOffset(Number(e.target.value))}
+            aria-label="Offset 偏移量 mm"
+            data-testid="run-offset-input"
+          />
+          <select
+            className="hud-select"
+            value={dirKey(offDir)}
+            onChange={(e) => setOffsetDir(dirs.find((d) => dirKey(d) === e.target.value) ?? null)}
+            aria-label="Offset 方向"
+          >
+            {dirs.map((d) => (
+              <option key={dirKey(d)} value={dirKey(d)}>
+                {AXIS_LABEL(d)}
+              </option>
+            ))}
+          </select>
+          <button
+            className="hud-btn hud-btn--outline"
+            style={{ marginLeft: 'auto' }}
+            disabled={!offsetPlan}
+            onClick={() => addOffset(runOffsetMm, angleDeg, offDir, end.endDir)}
+            title={offsetPlan ? `θ ${deg(angleDeg)}° · Travel ${offsetPlan.travelMm.toFixed(1)} · 中間直管 ${offsetPlan.straightMm.toFixed(1)} mm` : '偏移量小於兩個鞋模彎弧所需，請加大 O 或減小 θ'}
+            data-testid="add-offset"
+          >
+            ＋S 彎
+          </button>
+        </div>
+      )}
+      <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
+        {isEmt && hasRack && (
+          <div className="seg" role="group" aria-label="線槽夾持側" title="QR 線槽夾持側（下緣 K10L＝公司實務作法）">
+            <button className="hud-btn" aria-pressed={rackSide === 'top'} onClick={() => setRackSide('top')} data-testid="rack-top">
+              上緣
+            </button>
+            <button className="hud-btn" aria-pressed={rackSide === 'bottom'} onClick={() => setRackSide('bottom')} data-testid="rack-bottom">
+              下緣
+            </button>
+          </div>
+        )}
+        <button className="hud-btn hud-btn--outline" style={{ marginLeft: 'auto' }} disabled={run.segments.length === 0} onClick={removeLastSegment} data-testid="remove-last">
+          撤末段
+        </button>
+        <button className="hud-btn hud-btn--outline" onClick={finishRun} data-testid="run-finish">
+          完成
+        </button>
+      </div>
+    </>
+  );
+}
+
 export function BendingPanel() {
   const open = useSession((s) => s.bendPanelOpen);
   const toggle = useSession((s) => s.toggleBendPanel);
   const mode = useSession((s) => s.mode);
   const ruleSet = useSession((s) => s.ruleSet);
   const size = useActiveSize();
-  const run = useSelectedRun();
+  const selectedRun = useSelectedRun();
+  const activeRun = useActiveRun();
+  const toolMode = useSession((s) => s.toolMode);
+  const editing = toolMode === 'bend' || activeRun !== null;
+  const run = activeRun ?? selectedRun;
   const progress = useStepProgress();
   const conduit = getConduit(size);
   const isEmt = conduit.system === 'EMT';
   const shoe = isEmt ? null : getShoeForSize(size);
   const rsg = useRsgBending(isEmt ? null : (size as RsgSizeId), shoe);
   const { warnAboveDeg, failAboveDeg } = RULE_SETS[ruleSet].cumulativeBend;
-  const total = existingRunBendDeg(run) + rsg.preview;
+  const total = existingRunBendDeg(run) + (editing ? 0 : rsg.preview);
   const stepTip = progress.steps[progress.current]?.tip;
 
   if (!open) return null;
@@ -210,7 +389,7 @@ export function BendingPanel() {
     <aside className="hud-island panel inspector" data-testid="bending-panel" data-hud-island="inspector">
       <div className="panel__head">
         <span className="panel__title">
-          彎管計算 <span className="num muted">{size} · OD {conduit.odMm}</span>
+          {editing ? '佈管' : '彎管計算'} <span className="num muted">{size} · OD {conduit.odMm}</span>
         </span>
         <span className="muted num" style={{ fontSize: 10.5 }} title="CACTUS 鞋模／單次推壓上限">
           {shoe ? `${shoe.id.replace('cactus-', '')} · ≤${shoe.maxAnglePerPushDeg}°/次` : `OD ${conduit.odMm}`}
@@ -220,7 +399,7 @@ export function BendingPanel() {
         </button>
       </div>
       <div className="panel__body">
-        {isEmt ? <EmtFactoryInfo size={size as EmtSizeId} /> : rsg.node}
+        {editing ? <RunEditor size={size} /> : isEmt ? <EmtFactoryInfo size={size as EmtSizeId} /> : rsg.node}
         <CumulativeGauge totalDeg={total} warnAbove={warnAboveDeg} failAbove={failAboveDeg} />
         {mode === 'guided' && (
           <div className="tip-card" data-testid="field-tip">

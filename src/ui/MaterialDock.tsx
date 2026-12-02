@@ -10,7 +10,7 @@ import { CONDUITS, PARTS } from '../data/catalog';
 import { COLOR_MODES } from '../data/palette';
 import { useSession } from '../store/useSession';
 import type { ConduitSpec, ConduitSystem, PartCategory, PartSpec, Zone } from '../types';
-import { useActiveSize, useZone } from './context';
+import { useActiveSize, useLevel, useZone } from './context';
 import { useUi, type DockTab } from './uiStore';
 
 const TABS: readonly { id: DockTab; label: string; category: PartCategory }[] = [
@@ -130,23 +130,26 @@ function PartCard({ p, selected, onPick, dot }: { p: PartSpec; selected: boolean
 export function MaterialDock() {
   const open = useUi((s) => s.dockOpen);
   const tab = useUi((s) => s.dockTab);
-  const activePartId = useUi((s) => s.activePartId);
+  const placingPartId = useSession((s) => s.placingPartId);
+  const setPlacingPart = useSession((s) => s.setPlacingPart);
+  const setActiveSize = useSession((s) => s.setActiveSize);
   const setOpen = useUi((s) => s.setDockOpen);
   const setTab = useUi((s) => s.setDockTab);
-  const pickConduit = useUi((s) => s.pickConduit);
-  const pickPart = useUi((s) => s.pickPart);
   const activeSize = useActiveSize();
+  const level = useLevel();
   const zone = useZone();
   const dot = useSystemDot();
 
   const category = TABS.find((t) => t.id === tab)?.category ?? 'conduit-fitting';
   const { conduits, parts, hidden } = useMemo(() => {
-    const allConduits = tab === 'conduit' ? CONDUITS : [];
-    const allParts = PARTS.filter((p) => p.category === category);
+    // 關卡白名單：管材＝level.sizes、零件＝level.allowedPartIds；再依場景區域過濾
+    const allowed = new Set(level.allowedPartIds);
+    const allConduits = tab === 'conduit' ? CONDUITS.filter((c) => level.sizes.includes(c.id)) : [];
+    const allParts = PARTS.filter((p) => p.category === category && allowed.has(p.id));
     const conduits = allConduits.filter((c) => zone === 'NX' || c.system === 'RSG');
     const parts = allParts.filter((p) => p.zones.includes(zone));
     return { conduits, parts, hidden: allConduits.length + allParts.length - conduits.length - parts.length };
-  }, [tab, category, zone]);
+  }, [tab, category, zone, level]);
 
   if (!open) {
     return (
@@ -176,12 +179,12 @@ export function MaterialDock() {
       </div>
       <div className="panel__body dock__list">
         {conduits.map((c) => (
-          <ConduitCard key={c.id} c={c} selected={activeSize === c.id && !activePartId} onPick={() => pickConduit(c.id)} dot={dot([c.system])} />
+          <ConduitCard key={c.id} c={c} selected={activeSize === c.id} onPick={() => setActiveSize(c.id)} dot={dot([c.system])} />
         ))}
         {parts.map((p) => (
-          <PartCard key={p.id} p={p} selected={activePartId === p.id} onPick={() => pickPart(p.id)} dot={dot(p.systems)} />
+          <PartCard key={p.id} p={p} selected={placingPartId === p.id} onPick={() => setPlacingPart(placingPartId === p.id ? null : p.id)} dot={dot(p.systems)} />
         ))}
-        {conduits.length + parts.length === 0 && <div className="empty">{zone === 'EX' ? '防爆區不設開放線槽' : '此分類無適用料件'}</div>}
+        {conduits.length + parts.length === 0 && <div className="empty">{zone === 'EX' && tab === 'tray' ? '防爆區不設開放線槽' : '本關此分類無可用料件'}</div>}
         {hidden > 0 && (
           <div className="dock__note" data-testid="dock-hidden-note">
             已隱藏 {hidden} 項僅限{zone === 'EX' ? '非防爆（NX）' : '防爆（EX）'}區料件

@@ -13,7 +13,6 @@ import type {
   RunSegment,
   SaddleInput,
   SaddleResult,
-  ValidationIssue,
 } from '../types';
 import * as bendingModule from '../core/bending';
 
@@ -59,18 +58,14 @@ export function existingRunBendDeg(run: ConduitRun | null): number {
 }
 
 /**
- * 【暫行計分】契約缺口：LevelConfig／validator 尚未定義計分規則（T5-1 由 Orchestrator 定案）。
- * 暫以 PASS＝1、WARN＝0.5、FAIL＝0 加權平均；任一 FAIL 上限 59。
+ * Offset S 彎落實為管段：θ 彎＋直管＋反向 θ 彎（鞋模半徑 R）。
+ * computeOffset 的 Travel 為彎點（切線交點）距離；兩彎弧之間的直管＝Travel − 2R·tan(θ/2)，
+ * 使彎弧後的實際偏移量仍等於 O。直管 < 0（O 太小）時回傳 null。
+ * 契約缺口：Core 尚未提供「offset → RunSegment[]」，此換算暫置於轉接層。
  */
-export function interimScore(issues: readonly ValidationIssue[]): number | null {
-  if (issues.length === 0) return null;
-  let pts = 0;
-  let fail = false;
-  for (const i of issues) {
-    if (i.severity === 'pass') pts += 1;
-    else if (i.severity === 'warn') pts += 0.5;
-    else fail = true;
-  }
-  const raw = Math.round((pts / issues.length) * 100);
-  return fail ? Math.min(raw, 59) : raw;
+export function offsetStraightMm(offsetMm: number, angleDeg: number, radiusMm: number): { travelMm: number; straightMm: number } | null {
+  const r = readOffset({ offsetMm, angleDeg });
+  if (!r) return null;
+  const straightMm = r.travelMm - 2 * radiusMm * Math.tan((angleDeg * Math.PI) / 360);
+  return straightMm >= 0 ? { travelMm: r.travelMm, straightMm } : null;
 }

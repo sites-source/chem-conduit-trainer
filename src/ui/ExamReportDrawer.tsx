@@ -6,17 +6,16 @@
 import { RULE_SETS } from '../data/rules';
 import { useSession } from '../store/useSession';
 import type { Severity, ValidationIssue } from '../types';
-import { interimScore } from './engine';
 import { useUi } from './uiStore';
 
 const SEV_LABEL: Record<Severity, string> = { pass: 'PASS', warn: 'WARN', fail: 'FAIL' };
 const SEV_ORDER: Record<Severity, number> = { fail: 0, warn: 1, pass: 2 };
 
-function ScoreRing({ score }: { score: number | null }) {
+function ScoreRing({ score, passed }: { score: number | null; passed: boolean }) {
   const r = 26;
   const c = 2 * Math.PI * r;
   const v = score ?? 0;
-  const tone = score == null ? 'muted' : v >= 80 ? 'pass' : v >= 60 ? 'warn' : 'fail';
+  const tone = score == null ? 'muted' : passed ? (v >= 80 ? 'pass' : 'warn') : 'fail';
   const color = tone === 'muted' ? 'var(--hud-border)' : `var(--state-${tone})`;
   return (
     <svg width="64" height="64" viewBox="0 0 64 64" role="img" aria-label={`分數 ${score ?? '—'}`} data-testid="score-ring">
@@ -63,14 +62,28 @@ export function ExamReportDrawer() {
   const ruleSet = useSession((s) => s.ruleSet);
   const mode = useSession((s) => s.mode);
   const submitted = useSession((s) => s.submitted);
+  const result = useUi((s) => s.lastResult);
   const focusCamera = useSession((s) => s.focusCamera);
   const select = useSession((s) => s.select);
 
   const rs = RULE_SETS[ruleSet];
   const sorted = [...issues].sort((a, b) => SEV_ORDER[a.severity] - SEV_ORDER[b.severity]);
   const count = (s: Severity) => issues.filter((i) => i.severity === s).length;
-  const score = interimScore(issues);
-  const title = score == null ? '尚無檢核結果' : count('fail') > 0 ? '有法規違規 · 請修正後再提交' : count('warn') > 0 ? '合格 · 有實務提醒' : '優良施工 · 符合規範';
+  // 結果只在「已提交且未再修改」時有效（store 任何修改都會清空 submitted 與 issues）
+  const live = submitted && result ? result : null;
+  const score = live ? live.score : null;
+  const passed = live?.passed ?? false;
+  const title = !live
+    ? submitted
+      ? '已提交'
+      : '尚未提交（修改後需重新提交）'
+    : passed
+      ? count('warn') > 0
+        ? '過關 · 有實務提醒'
+        : '過關 · 優良施工'
+      : live.connected
+        ? '未過關 · 有法規違規'
+        : '未過關 · 管路尚未接通';
 
   const onFocus = (i: ValidationIssue) => {
     if (i.focusMm) focusCamera(i.focusMm);
@@ -90,9 +103,18 @@ export function ExamReportDrawer() {
       </div>
       <div className="drawer__body">
         <div className="score-card">
-          <ScoreRing score={score} />
+          <ScoreRing score={score} passed={passed} />
           <div style={{ minWidth: 0 }}>
-            <div style={{ fontWeight: 700, fontSize: 13 }}>{title}</div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              {live && (
+                <span className={`badge ${passed ? 'badge--pass' : 'badge--fail'}`} data-testid="report-verdict" data-passed={passed ? 'true' : 'false'}>
+                  {passed ? 'PASS／過關' : 'FAIL／未過關'}
+                </span>
+              )}
+              <span style={{ fontWeight: 700, fontSize: 13 }} data-testid="report-title">
+                {title}
+              </span>
+            </div>
             <div className="muted" style={{ fontSize: 10.5, marginTop: 2 }}>
               規則：<span className="num" data-testid="report-ruleset">{rs.id}</span> · {rs.label}
             </div>
@@ -108,7 +130,7 @@ export function ExamReportDrawer() {
         </div>
         {sorted.length === 0 ? (
           <div className="empty" data-testid="report-empty">
-            {submitted ? '已提交；檢核引擎尚未回傳結果。' : '尚未提交驗收。'}
+            {live ? '全部規則通過，無待修項目。' : '尚未提交驗收。'}
           </div>
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -118,7 +140,7 @@ export function ExamReportDrawer() {
           </div>
         )}
         <div className="muted" style={{ fontSize: 10 }}>
-          分數為暫行計分（PASS 1／WARN 0.5／FAIL 0，有 FAIL 上限 59）；正式計分規則待 T5-1。
+          計分：每個 FAIL −15、WARN −5；有 FAIL 時上限 59（未過關）。
         </div>
       </div>
       <div className="drawer__foot">

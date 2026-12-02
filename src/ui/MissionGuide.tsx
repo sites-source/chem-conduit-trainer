@@ -1,30 +1,13 @@
 /**
  * T4-3 教學步驟進度：Step Pills＋步驟完成 2.5 秒微提示（不擋操作）。
- * 步驟完成判定只比對「場景中已放置的零件種類／動作」是否涵蓋 step.requires；
- * 正式判定（含安裝順序 DAG）於 T5-1 改接 Core validator。
+ * 完成判定由 levelRuntime.stepProgress（比對參考解答實體）提供。
  */
 import { useEffect, useMemo, useRef } from 'react';
-import { findPart } from '../data/catalog';
+import { stepProgress } from '../store/levelRuntime';
 import { useSession } from '../store/useSession';
-import type { LevelStep, PlacedEntity } from '../types';
+import type { LevelStep } from '../types';
 import { useLevel } from './context';
 import { uiStore } from './uiStore';
-
-function presentTokens(entities: readonly PlacedEntity[], submitted: boolean): Set<string> {
-  const tokens = new Set<string>();
-  for (const e of entities) {
-    if (e.type === 'part') {
-      const kind = findPart(e.partId)?.kind;
-      if (kind) tokens.add(kind);
-    } else {
-      tokens.add('run');
-      if (e.size.startsWith('G') && e.segments.some((s) => s.kind === 'bend')) tokens.add('rsg-bend');
-      if (e.segments.some((s) => s.kind === 'factory-bend')) tokens.add('emt-normal-bend');
-    }
-  }
-  if (submitted) tokens.add('submit');
-  return tokens;
-}
 
 export interface StepProgress {
   steps: readonly LevelStep[];
@@ -37,10 +20,13 @@ export interface StepProgress {
 export function useStepProgress(): StepProgress {
   const level = useLevel();
   const entities = useSession((s) => s.entities);
-  const submitted = useSession((s) => s.submitted);
   return useMemo(() => {
-    const tokens = presentTokens(entities, submitted);
-    const done = level.steps.map((st) => st.requires.every((r) => tokens.has(r)));
+    let done: boolean[];
+    try {
+      done = stepProgress(level, entities);
+    } catch {
+      done = level.steps.map(() => false);
+    }
     const current = done.findIndex((d) => !d);
     return {
       steps: level.steps,
@@ -48,7 +34,7 @@ export function useStepProgress(): StepProgress {
       doneCount: done.filter(Boolean).length,
       current: current === -1 ? level.steps.length : current,
     };
-  }, [level, entities, submitted]);
+  }, [level, entities]);
 }
 
 /** 頂部步驟膠囊（嵌入 TopBar 左島） */
@@ -64,7 +50,7 @@ export function StepPills({ progress }: { progress: StepProgress }) {
           data-done={done[i] ? 'true' : 'false'}
         />
       ))}
-      <span className="steps__count num">
+      <span className="steps__count num" data-testid="step-count">
         {doneCount}/{steps.length}
       </span>
     </div>
@@ -81,7 +67,6 @@ export function MissionGuide() {
   useEffect(() => {
     const before = prev.current;
     prev.current = { levelId, done: progress.done };
-    // 換關或首次掛載不提示
     if (!before || before.levelId !== levelId || mode !== 'guided') return;
     progress.done.forEach((d, i) => {
       const step = progress.steps[i];
