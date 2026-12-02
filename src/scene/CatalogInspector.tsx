@@ -1,12 +1,12 @@
 /**
  * [3D BIM Dev] T2-5 Catalog Inspector（Gate 2 人類目視審核頁）。
  * 左側：全部電線管／零件／機台（依分類分組，中日英名＋廠牌＋品番）；右側：360° 自轉檢視＋尺寸標註
- * （drei <Html> DOM 標籤，不用 <Text>，零貼圖）；資訊卡顯示 sourceRef、近似／公司實務／待確認徽章。
+ * （單一 DOM 疊層投影標籤 labels.tsx，不用 drei <Text>／<Html>，零貼圖）；資訊卡顯示 sourceRef、近似／公司實務／待確認徽章。
  * `?view=inspector&item=<id>` 可直接開啟指定項目。
  */
 import { useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
 import { Canvas, useThree } from '@react-three/fiber';
-import { Html, OrbitControls } from '@react-three/drei';
+import { OrbitControls } from '@react-three/drei';
 import { Box3, Matrix4, MOUSE, Vector3 } from 'three';
 import { CONDUITS, PARTS, getPart } from '../data/catalog';
 import { EQUIPMENT } from '../data/equipment';
@@ -28,6 +28,7 @@ import {
 import type { ConduitSpec, ConduitSystem, EquipmentSpec, PartSpec, SourceRef, TriName } from '../types';
 import { DashedLines, PartMesh } from './PartMesh';
 import { Lights } from './BimScene';
+import { Label3D, LabelOverlay, LabelProjector } from './labels';
 
 type Item =
   | { type: 'conduit'; id: string; spec: ConduitSpec }
@@ -99,9 +100,7 @@ function build(it: Item): Built {
         <>
           <lineSegments geometry={g.portLines} material={getLineMaterial(PALETTE.ghost.color)} />
           {e.ports.map((p) => (
-            <Html key={p.id} position={[s(p.positionMm.x + p.normal.x * 170), s(p.positionMm.y + p.normal.y * 170), s(p.positionMm.z + p.normal.z * 170)]} center zIndexRange={[10, 0]}>
-              <div className="whitespace-nowrap rounded border border-cyan-500 bg-white/90 px-1 text-[10px] text-cyan-700">{p.id}</div>
-            </Html>
+            <Label3D key={p.id} id={`port-${p.id}`} pos={[s(p.positionMm.x + p.normal.x * 170), s(p.positionMm.y + p.normal.y * 170), s(p.positionMm.z + p.normal.z * 170)]} text={p.id} color="#0E7490" borderColor="#06B6D4" />
           ))}
           {(cl.fill.getAttribute('position')?.count ?? 0) > 0 && (
             <>
@@ -161,23 +160,13 @@ function DimensionAnnotations({ box }: { box: Box3 }) {
       ),
     [min.x, min.y, min.z, max.x, max.y, max.z, o],
   );
-  const lbl = (v: number, axis: string) => (
-    <div className="whitespace-nowrap rounded border border-slate-300 bg-white/90 px-1.5 py-0.5 font-mono text-[11px] tabular-nums text-slate-700">
-      {axis} {(v * 1000).toFixed(1)} mm
-    </div>
-  );
+  const lbl = (v: number, axis: string) => `${axis} ${(v * 1000).toFixed(1)} mm`;
   return (
     <>
       <lineSegments geometry={lines} material={getLineMaterial('#0F172A')} />
-      <Html position={[(min.x + max.x) / 2, min.y - o * 1.6, max.z + o]} center zIndexRange={[10, 0]}>
-        {lbl(size.x, 'X')}
-      </Html>
-      <Html position={[max.x + o * 1.6, (min.y + max.y) / 2, max.z + o]} center zIndexRange={[10, 0]}>
-        {lbl(size.y, 'Y')}
-      </Html>
-      <Html position={[max.x + o * 1.6, min.y - o * 1.6, (min.z + max.z) / 2]} center zIndexRange={[10, 0]}>
-        {lbl(size.z, 'Z')}
-      </Html>
+      <Label3D id="dim-X" pos={[(min.x + max.x) / 2, min.y - o * 1.6, max.z + o]} text={lbl(size.x, 'X')} color="#334155" mono />
+      <Label3D id="dim-Y" pos={[max.x + o * 1.6, (min.y + max.y) / 2, max.z + o]} text={lbl(size.y, 'Y')} color="#334155" mono />
+      <Label3D id="dim-Z" pos={[max.x + o * 1.6, min.y - o * 1.6, (min.z + max.z) / 2]} text={lbl(size.z, 'Z')} color="#334155" mono />
     </>
   );
 }
@@ -368,8 +357,10 @@ export function CatalogInspector({ children }: { children?: ReactNode }) {
         <Canvas data-testid="inspector-canvas" shadows={false} dpr={[1, 2]} camera={{ fov: 40 }}>
           <color attach="background" args={['#F4F6F8']} />
           <Stage key={item.id} item={item} colorMode={colorMode} rotate={rotate} />
+          <LabelProjector />
           {children}
         </Canvas>
+        <LabelOverlay />
         <div className="absolute bottom-3 left-3 flex gap-2 text-[12px]">
           <button className="rounded border border-slate-300 bg-white px-2 py-1" onClick={() => setRotate((r) => !r)}>
             {rotate ? '停止 360° 自轉' : '360° 自轉'}

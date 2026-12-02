@@ -6,13 +6,14 @@
  * 零貼圖：純 DOM 文字。
  */
 import { useEffect, useRef } from 'react';
+import type { Object3D } from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
 import { useStore } from 'zustand';
 import { createStore } from 'zustand/vanilla';
 import { Vector3 } from 'three';
 
 export interface LabelData {
-  /** 世界座標（three unit） */
+  /** 父層局部座標（three unit）；投影時取 anchor 的世界座標，所以會跟隨父 group 變換 */
   pos: readonly [number, number, number];
   text: string;
   color?: string;
@@ -42,6 +43,8 @@ export const labelStore = createStore<LabelState>()((set) => ({
 
 /** 疊層元素登記（投影器直接改 style，不經 React render） */
 const elements = new Map<string, HTMLDivElement>();
+/** 標籤錨點（Canvas 內 object3D） */
+const anchors = new Map<string, Object3D>();
 
 let seq = 0;
 
@@ -56,9 +59,19 @@ export function Label3D(props: LabelData & { id?: string }) {
   }, [key]);
   useEffect(() => {
     const id = idRef.current;
-    return () => labelStore.getState().drop(id);
+    return () => {
+      anchors.delete(id);
+      labelStore.getState().drop(id);
+    };
   }, []);
-  return null;
+  return (
+    <object3D
+      position={pos as [number, number, number]}
+      ref={(o) => {
+        if (o) anchors.set(idRef.current, o);
+      }}
+    />
+  );
 }
 
 const tmp = new Vector3();
@@ -71,8 +84,9 @@ export function LabelProjector() {
     const labels = labelStore.getState().labels;
     for (const [id, el] of elements) {
       const d = labels[id];
-      if (!d) continue;
-      tmp.set(d.pos[0], d.pos[1], d.pos[2]).project(camera);
+      const a = anchors.get(id);
+      if (!d || !a) continue;
+      a.getWorldPosition(tmp).project(camera);
       const behind = tmp.z > 1 || tmp.z < -1;
       if (behind) {
         el.style.display = 'none';

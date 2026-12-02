@@ -7,7 +7,6 @@
  */
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
-import { Html } from '@react-three/drei';
 import { useStore } from 'zustand';
 import {
   DoubleSide,
@@ -41,21 +40,13 @@ import { useSession } from '../store/useSession';
 import type { PlacedPart, ValidationIssue, Vec3Mm } from '../types';
 import { DashedLines, PartMesh } from './PartMesh';
 import { placementStore } from './placementState';
+import { Label3D } from './labels';
 
 const GHOST = PALETTE.ghost;
 const ghostMat = new MeshLambertMaterial({ color: GHOST.color, transparent: true, opacity: GHOST.opacity, depthWrite: false, side: DoubleSide });
 const previewMat = new MeshLambertMaterial({ color: GHOST.color, transparent: true, opacity: 0.55, depthWrite: false, side: DoubleSide });
 const highlightRunMat = new MeshLambertMaterial({ color: GHOST.color });
 
-const labelBase: React.CSSProperties = {
-  font: '600 11px/1.25 Inter, "Noto Sans TC", system-ui, sans-serif',
-  background: 'rgba(255,255,255,0.92)',
-  borderRadius: 4,
-  padding: '2px 6px',
-  whiteSpace: 'nowrap',
-  pointerEvents: 'none',
-  fontVariantNumeric: 'tabular-nums',
-};
 
 function BatchView({
   data,
@@ -319,9 +310,7 @@ function Markers({ items }: { items: readonly MarkerItem[] }) {
         <mesh key={c} geometry={g} material={markerMat(c)} renderOrder={20} raycast={() => null} />
       ))}
       {stacked.map(({ it, k }) => (
-        <Html key={it.key} position={[s(it.p.x), s(it.p.y + 90), s(it.p.z)]} center zIndexRange={[20, 0]}>
-          <div style={{ ...labelBase, color: it.color, border: `1px solid ${it.color}`, transform: `translateY(${-k * 22}px)` }}>{it.label}</div>
-        </Html>
+        <Label3D key={it.key} id={`mk-${it.key}`} pos={[s(it.p.x), s(it.p.y + 90), s(it.p.z)]} text={it.label} color={it.color} dyPx={k * 22} />
       ))}
     </>
   );

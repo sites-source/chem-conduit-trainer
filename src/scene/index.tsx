@@ -8,6 +8,7 @@ import type { SceneId } from '../types';
 import { BimScene } from './BimScene';
 import { CameraRig } from './CameraRig';
 import { ShortcutController } from './ShortcutController';
+import { LabelOverlay, LabelProjector } from './labels';
 
 export { CatalogInspector } from './CatalogInspector';
 
@@ -24,12 +25,16 @@ export function BimViewport({ sceneId, children }: BimViewportProps) {
   return (
     <>
       <ShortcutController sceneId={sceneId} />
+      <div style={{ position: 'relative', width: '100%', height: '100%' }}>
       <Canvas data-testid="viewport" shadows={false} dpr={[1, 2]} gl={{ antialias: true }} onContextMenu={(e) => e.preventDefault()}>
         <color attach="background" args={['#F4F6F8']} />
         <CameraRig frame={{ minMm: { x: xMin, y: 0, z: 0 }, maxMm: { x: scene.roomMm.w, y: scene.roomMm.h, z: scene.roomMm.d } }} />
         <BimScene sceneId={sceneId} />
+        <LabelProjector />
         {children}
       </Canvas>
+      <LabelOverlay />
+      </div>
     </>
   );
 }

@@ -6,8 +6,9 @@
 ## 0. 目前階段狀態（Orchestrator 維護）
 - Wave 0：✅ Gate 1 已由人類核准（2026-12-01）。
 - Wave 1（T1-1／T1-2／T1-3）：✅ 完成（tsc 0 錯、unit 362 綠、E2E 00-boot 綠、build:single 可產出）。
-- Wave 2（2A 3D／2B Core／2C UI）：✅ 開發完成（tsc 0 錯、665 測試綠、Core 覆蓋率 99.9/97.5、效能 ≤22 calls）→ **停在 Gate 2 等待人類核准**（審核單 `docs/GATE2_REVIEW.md`）。
-- Gate 2（Catalog Inspector 人類目視核對）未核准前，3D 幾何不得進入關卡整合（T5-1）。
+- Wave 2（2A 3D／2B Core／2C UI）：✅ 完成；✅ Gate 2 已由人類核准（全部依建議，見 `docs/GATE2_REVIEW.md`）。
+- Wave 3：✅ T5-1 關卡整合（LV01–LV03 參考解答零 fail）、✅ T5-2 E2E 01–05＋`docs/QA_REPORT.md`（BUG-01 已修，19/19 綠）、✅ T5-3 CI 3-Shard＋GitHub Pages 部署 workflow。
+- 待人類：GitHub Settings → Pages → Source 設為「GitHub Actions」；確認區界密封距離 `rules.seal.boundaryMaxMm = 3050`（NEC 類比假設值）。
 
 ### Gate 1 人類決議摘要（細節見 `docs/REAL_ASSET_SPECS.md` §7A、§10、§11）
 - **EMT 不現場彎管**：方向變化一律用 Panasonic DS03 90° 成品彎頭；EMT 偏移用兩個 90° 彎＋カップリング。彎管練習只針對 RSG。

@@ -149,3 +149,15 @@
 | `04-level-exam-scoring.spec.ts` | 示範解答 → 切到實戰 → 提交 → 點抽屜條目 → Ctrl+Z → 提交；TW／JP 規程按鈕 | 防爆區 UI 不提供 EMT，所以用 `updateEntity` 把主管改成 E25 |
 | `05-perf-zero-texture.spec.ts` | 示範解答、提交、C／P 鍵、實戰切換 | 只讀 renderer info |
 | `helpers.ts` | 錯誤收集、等 WebGL／幀、store 快照 | — |
+
+---
+
+## 複驗（Orchestrator，修正後）
+
+| 項目 | 結果 |
+| :-- | :-- |
+| BUG-01（drei `<Html>` 卸載 pageerror） | 已修：改為單一 DOM 標籤覆蓋層（`src/scene/labels.tsx`），不再為每個標籤建立 React root |
+| OBS-01（報告抽屜遮住提交鈕） | 已修：抽屜標題列新增「重新提交」（`report-resubmit`） |
+| `npm run test:shard1` | 694 綠；覆蓋率 行 98.81%／分支 90.64% |
+| `npx playwright test --workers=2` | 19/19 綠 |
+| `npm run build:single` | 成功 |

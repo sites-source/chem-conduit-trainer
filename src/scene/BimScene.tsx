@@ -4,7 +4,6 @@
  * 機台、三層門型吊架、障礙管、NX 的 QR30 線槽、淨空量體（H）、1700mm 人模（P）、玩家放置的零件與管路。
  */
 import { useMemo, useRef } from 'react';
-import { Html } from '@react-three/drei';
 import { FrontSide, MeshLambertMaterial, type Group } from 'three';
 import { PALETTE } from '../data/palette';
 import { getScene } from '../data/scenes';
@@ -21,6 +20,7 @@ import {
 import { useSession } from '../store/useSession';
 import type { SceneId } from '../types';
 import { DashedLines } from './PartMesh';
+import { Label3D } from './labels';
 import { EntitiesLayer, GhostLayer, LiveFeedback, PlacementController, SubmittedCallouts } from './Interaction';
 
 const wallMat = new MeshLambertMaterial({ color: ROOM_COLORS.wall, side: FrontSide });
@@ -29,16 +29,6 @@ const outsideFloorMat = new MeshLambertMaterial({ color: ROOM_COLORS.outsideFloo
 const boundaryMat = new MeshLambertMaterial({ color: ROOM_COLORS.boundaryWall, transparent: true, opacity: 0.35, depthWrite: false });
 const humanMat = new MeshLambertMaterial({ color: OUTLINE_COLOR, transparent: true, opacity: 0.35, depthWrite: false, side: 2 });
 
-const labelStyle: React.CSSProperties = {
-  font: '600 11px/1.2 Inter, "Noto Sans TC", system-ui, sans-serif',
-  color: '#334155',
-  background: 'rgba(255,255,255,0.85)',
-  border: '1px solid #CBD5E1',
-  borderRadius: 4,
-  padding: '2px 6px',
-  whiteSpace: 'nowrap',
-  pointerEvents: 'none',
-};
 
 export function Lights() {
   return (
@@ -74,12 +64,8 @@ export function BimScene({ sceneId }: { sceneId: SceneId }) {
         <>
           <mesh geometry={st.room.boundaryWall.solid} material={boundaryMat} renderOrder={2} />
           <lineSegments geometry={st.room.boundaryWall.edges} material={getLineMaterial(OUTLINE_COLOR)} />
-          <Html position={[s(-900), s(2300), s(250)]} center zIndexRange={[10, 0]}>
-            <div style={labelStyle}>非防爆區 NX（房外）</div>
-          </Html>
-          <Html position={[s(600), s(H - 400), s(D / 2)]} center zIndexRange={[10, 0]}>
-            <div style={{ ...labelStyle, color: PALETTE.exConduit.band, borderColor: PALETTE.exConduit.band }}>防爆區 EX ｜ 區界牆 X=0（剖切）</div>
-          </Html>
+          <Label3D id="zone-nx" pos={[s(-900), s(2300), s(250)]} text="非防爆區 NX（房外）" />
+          <Label3D id="zone-ex" pos={[s(600), s(H - 400), s(D / 2)]} text="防爆區 EX ｜ 區界牆 X=0（剖切）" color={PALETTE.exConduit.band} />
         </>
       )}
 
@@ -118,9 +104,7 @@ export function BimScene({ sceneId }: { sceneId: SceneId }) {
       {showHuman && (
         <group position={humanPos}>
           <mesh geometry={human} material={humanMat} renderOrder={4} />
-          <Html position={[s(300), s(1700), 0]} center zIndexRange={[10, 0]}>
-            <div style={labelStyle}>1700 mm</div>
-          </Html>
+          <Label3D id="human-1700" pos={[s(300), s(1700), 0]} text="1700 mm" />
         </group>
       )}
 
