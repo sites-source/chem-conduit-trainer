@@ -587,6 +587,11 @@ export function validate(ctx: ValidationContext): ValidationIssue[] {
           emit('seal.boundary', 'fail', '穿越防爆區界未裝密封接頭', [ri.run.uid], c.p);
           continue;
         }
+        const gap = Math.abs(seal.s! - c.s);
+        if (gap > rs.seal.boundaryMaxMm) {
+          emit('seal.boundary', 'fail', `區界密封接頭距牆 ${gap.toFixed(0)} mm > ${rs.seal.boundaryMaxMm} mm`, [ri.run.uid, seal.part.uid], c.p, gap);
+          continue;
+        }
         evaluated.add('seal.boundary-fitting-between');
         const lo = Math.min(seal.s!, c.s);
         const hi = Math.max(seal.s!, c.s);

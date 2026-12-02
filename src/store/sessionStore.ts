@@ -1,5 +1,6 @@
 import { createStore } from 'zustand/vanilla';
 import type {
+  ConduitSizeId,
   LevelId,
   PlacedEntity,
   PlayMode,
@@ -34,6 +35,12 @@ export interface SessionData {
   /** 已復原動作（redo 堆疊） */
   future: readonly TimelineAction[];
   selection: string | null;
+  /** 材料欄選中、準備放置的零件 ID（null＝未在放置模式） */
+  placingPartId: string | null;
+  /** 目前操作的管徑（彎管面板／佈管） */
+  activeSize: ConduitSizeId | null;
+  /** 正在編輯的管路 uid */
+  activeRunUid: string | null;
   issues: readonly ValidationIssue[];
   submitted: boolean;
   /** 機台可選特徵開關（例 'CDS-01/exhaust'） */
@@ -66,6 +73,9 @@ export interface SessionActions {
   canRedo(): boolean;
 
   select(uid: string | null): void;
+  setPlacingPart(partId: string | null): void;
+  setActiveSize(size: ConduitSizeId | null): void;
+  setActiveRun(uid: string | null): void;
   setIssues(issues: readonly ValidationIssue[]): void;
   setSubmitted(submitted: boolean): void;
   setFeature(key: string, on: boolean): void;
@@ -87,12 +97,14 @@ export type SessionState = SessionData & SessionActions;
 /** 關卡情境初始值（切換關卡時套用，確保無殘留） */
 const levelScopedInitial = (): Pick<
   SessionData,
-  'entities' | 'past' | 'future' | 'selection' | 'issues' | 'submitted' | 'features' | 'cameraFocus'
+  'entities' | 'past' | 'future' | 'selection' | 'placingPartId' | 'activeRunUid' | 'issues' | 'submitted' | 'features' | 'cameraFocus'
 > => ({
   entities: [],
   past: [],
   future: [],
   selection: null,
+  placingPartId: null,
+  activeRunUid: null,
   issues: [],
   submitted: false,
   features: {},
@@ -105,6 +117,7 @@ export const initialSessionData = (): SessionData => ({
   mode: 'guided',
   ruleSet: 'TW_CNS',
   ...levelScopedInitial(),
+  activeSize: null,
   toolMode: 'assemble',
   axisLock: 'none',
   workplane: 'XZ',
@@ -180,6 +193,7 @@ export function createSessionStore(init: Partial<SessionData> = {}) {
         if (!entity) return;
         commit({ op: 'remove', entity, index });
         if (selection === uid) set({ selection: null });
+        if (get().activeRunUid === uid) set({ activeRunUid: null });
       },
       undo: () =>
         set((s) => {
@@ -209,6 +223,9 @@ export function createSessionStore(init: Partial<SessionData> = {}) {
       canRedo: () => get().future.length > 0,
 
       select: (uid) => set({ selection: uid }),
+      setPlacingPart: (placingPartId) => set({ placingPartId }),
+      setActiveSize: (activeSize) => set({ activeSize }),
+      setActiveRun: (activeRunUid) => set({ activeRunUid }),
       setIssues: (issues) => set({ issues }),
       setSubmitted: (submitted) => set({ submitted }),
       setFeature: (key, on) => set((s) => ({ features: { ...s.features, [key]: on } })),

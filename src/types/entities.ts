@@ -9,6 +9,8 @@ export interface PlacedPart {
   positionMm: Vec3Mm;
   /** 歐拉角（度，XYZ 順序） */
   rotationDeg: Vec3Mm;
+  /** 裁切長度（C 型鋼、全ねじボルト等長料；未指定＝型錄定尺） */
+  lengthMm?: Mm;
   /** 依附對象（例：管夾依附的 C 型鋼 uid） */
   attachedTo?: string;
   /** 線槽夾持位置（Gate 1 R5：上緣 QRPS1／QRPV1；下緣 K10L＝公司實務作法） */

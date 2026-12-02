@@ -11,6 +11,8 @@ export const TW_CNS: RuleSet = {
     junctionBoxMaxMm: 450,
     exdEntryMaxMm: 50,
     boundaryRequired: true,
+    // 區界密封距離：NEC 501.15(A)(4) 10 ft 類比值，design-assumption（待人類確認）
+    boundaryMaxMm: 3050,
     text: '導線管密封應裝設於距離防爆（XP）型封閉箱體四百五十毫米範圍內（§475）；導線管進入耐壓防爆 d 型或增加安全 e 型封閉箱體者，應在距離管接口五十毫米範圍內加以密封（§539）',
   },
   sourceRefs: [

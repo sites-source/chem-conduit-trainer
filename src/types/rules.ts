@@ -25,6 +25,16 @@ export interface RuleSet {
    * JP：分岐／接続／端末処理を行う接続箱から 45cm 以内。
    * TW：XP 箱 450mm（§475）；IEC Ex d／Ex e 箱 管接口 50mm（§539）。
    */
-  seal: { junctionBoxMaxMm: Mm; exdEntryMaxMm?: Mm; boundaryRequired: boolean; text: string };
+  seal: {
+    junctionBoxMaxMm: Mm;
+    exdEntryMaxMm?: Mm;
+    boundaryRequired: boolean;
+    /**
+     * 區界密封接頭距區界牆中心面的最大沿管距離。日本指針僅規定「境界に設ける」無數值；
+     * 採 NEC 501.15(A)(4) 的 3.05 m 作為教學假設（Wave 3 待人類確認）。
+     */
+    boundaryMaxMm: Mm;
+    text: string;
+  };
   sourceRefs: readonly SourceRef[];
 }

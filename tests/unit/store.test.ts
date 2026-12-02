@@ -146,3 +146,21 @@ describe('sessionStore 施工時間軸與 Undo/Redo', () => {
     expect(d.colorMode).toBe('real');
   });
 });
+
+describe('放置模式與作用中管路', () => {
+  it('setter 與關卡切換重置', () => {
+    const s = createSessionStore();
+    s.getState().setPlacingPart('negurosu-D1');
+    s.getState().setActiveSize('E25');
+    s.getState().addEntity(part('r'));
+    s.getState().setActiveRun('r');
+    expect(s.getState().placingPartId).toBe('negurosu-D1');
+    s.getState().removeEntity('r');
+    expect(s.getState().activeRunUid).toBeNull();
+    s.getState().setActiveRun('x');
+    s.getState().loadLevel('LV01', 'NX-4200');
+    expect(s.getState().placingPartId).toBeNull();
+    expect(s.getState().activeRunUid).toBeNull();
+    expect(s.getState().activeSize).toBe('E25');
+  });
+});

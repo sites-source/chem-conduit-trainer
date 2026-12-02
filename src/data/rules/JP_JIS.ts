@@ -10,6 +10,8 @@ export const JP_JIS: RuleSet = {
   seal: {
     junctionBoxMaxMm: 450,
     boundaryRequired: true,
+    // 指針 4233(1) 僅規定設於境界，無距離數值；暫用 3050 作教學假設（待人類確認）
+    boundaryMaxMm: 3050,
     text: '分岐接続、直線接続又は端末処理を行う接続箱から45cm以内',
   },
   sourceRefs: [
