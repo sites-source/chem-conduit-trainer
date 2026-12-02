@@ -6,6 +6,7 @@
 import { RULE_SETS } from '../data/rules';
 import { useSession } from '../store/useSession';
 import type { Severity, ValidationIssue } from '../types';
+import { submitLevel } from './actions';
 import { useUi } from './uiStore';
 
 const SEV_LABEL: Record<Severity, string> = { pass: 'PASS', warn: 'WARN', fail: 'FAIL' };
@@ -97,9 +98,14 @@ export function ExamReportDrawer() {
         <span className="panel__title" style={{ fontSize: 13 }}>
           施工驗收報告
         </span>
-        <button className="hud-btn hud-btn--outline" onClick={() => setOpen(false)} data-testid="report-close">
-          關閉
-        </button>
+        <div style={{ display: 'flex', gap: 4 }}>
+          <button className="hud-btn hud-btn--outline" onClick={submitLevel} title="依目前場景重新執行驗收（與頂部「提交驗收」相同）" data-testid="report-resubmit">
+            重新提交
+          </button>
+          <button className="hud-btn hud-btn--outline" onClick={() => setOpen(false)} data-testid="report-close">
+            關閉
+          </button>
+        </div>
       </div>
       <div className="drawer__body">
         <div className="score-card">
